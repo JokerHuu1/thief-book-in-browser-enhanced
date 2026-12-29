@@ -1,10 +1,18 @@
 # 摸鱼神器优化版 (Thief-Book in Browser · Enhanced)
 
-浏览器隐蔽阅读神器，支持 TXT 与 EPUB（纯文本）。基于 [GreasyFork #479230](https://greasyfork.org/zh-CN/scripts/479230)（及增加隐蔽选项版 #561705）深度优化，遵循 MIT 许可，保留原作者版权。
+浏览器隐蔽阅读神器，支持 TXT 与 EPUB（纯文本），一行文字藏在网页底部，悄悄读小说。
 
 > "摸鱼才是赚钱，摸鱼学习更是一本万利。"
 
+![预览图](./preview.png)
+
 ## 安装
+
+**方式一：GreasyFork 一键安装（推荐）**
+
+前往 [GreasyFork 安装页](https://greasyfork.org/zh-CN/scripts/613583)，点击「安装此脚本」即可（需已安装 Tampermonkey / 篡改猴扩展）。之后脚本有更新也会在扩展内提示。
+
+**方式二：从本仓库安装**
 
 1. 安装 [Tampermonkey / 篡改猴](https://www.tampermonkey.net/) 扩展
 2. 下载本仓库的 [`摸鱼神器优化版.user.js`](./摸鱼神器优化版.user.js)
@@ -36,6 +44,6 @@
 
 ## 来源与许可
 
-- 上游项目：https://github.com/chocovon/thiefbook-js
-- 基于 GreasyFork [#479230](https://greasyfork.org/zh-CN/scripts/479230)（作者 rainow）与 [#561705](https://greasyfork.org/zh-CN/scripts/561705)（作者 CyberLazyBoy）修改
-- 许可：MIT，保留原作者版权声明，详见 [LICENSE](./LICENSE)
+本项目为开源项目，基于 [GreasyFork #479230](https://greasyfork.org/zh-CN/scripts/479230)「摸鱼神器网页版(Thief book in browser)」（及增加隐蔽选项版 [#561705](https://greasyfork.org/zh-CN/scripts/561705)）深度优化，上游为 https://github.com/chocovon/thiefbook-js 。
+
+遵循 MIT 许可，保留原作者版权声明，详见 [LICENSE](./LICENSE)。
