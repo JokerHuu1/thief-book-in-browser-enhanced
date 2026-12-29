@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name                      摸鱼神器优化版
 // @namespace                 No Space
-// @version                   2.0.0
-// @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
+// @version                   2.1.0
+// @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    CyberLazyBoy----elizabeth62dxbolf3o3ym5t@gmail.com
 // @license                   MIT
 // @match                     http*://*/*
@@ -48,6 +48,7 @@
         let speaking = false; // 语音朗读中
         let bookmode = false;
         let fileCoder = GM_getValue("thief-book-encoder", "utf-8");
+        let currentFileBuffer = null; // 当前打开文件的原始字节，用于自动识别/切换编码
         let currentBookName = "";
         let allBookmarks = GM_getValue("thief-book-manual-bookmarks", {});
         let opacityVal = parseFloat(GM_getValue("thief-book-opacity", 0.5));
@@ -279,7 +280,7 @@
             '    <div class="tb-header">\n' +
             '      <span class="tb-title">📖 摸鱼阅读器</span>\n' +
             '      <span class="tb-header-right">\n' +
-            '        <span id="thief-book-currentcoder" class="tb-coder-tag" title="点击切换文件编码">utf-8</span>\n' +
+            '        <span id="thief-book-currentcoder" class="tb-coder-tag" title="点击自动识别并切换编码，右键手动轮换">utf-8</span>\n' +
             '      </span>\n' +
             '    </div>\n' +
             '    <div class="tb-row">\n' +
@@ -465,7 +466,13 @@
         $('thief-book-customFontRow').style.display = isCustomFont ? 'flex' : 'none';
         $('thief-book-customFontInput').value = isCustomFont ? customFont : '';
 
+        fileCoder = normCoder(fileCoder);
         $('thief-book-currentcoder').innerText = fileCoder;
+        // 点击编码标签：自动识别并切换；右键：手动轮换候选
+        $('thief-book-currentcoder').addEventListener('click', function(){ autoDetectCoder(); });
+        $('thief-book-currentcoder').addEventListener('contextmenu', function(e){
+            e.preventDefault(); tryFileCoder();
+        });
         updateShelfCount();
         applyOpacity(opacityVal);
         applyTextBg();
@@ -751,7 +758,7 @@
             currentBookName = name;
             text = getBookContent(name);
             epubToc = entry.toc || null;
-            fileCoder = entry.coder || fileCoder;
+            fileCoder = normCoder(entry.coder || fileCoder);
             lineLength = entry.lineLength || lineLength;
             progress = entry.progress || 0;
             $('thief-book-currentcoder').innerText = fileCoder;
@@ -1158,7 +1165,8 @@
                 if (entry && typeof entry.progress === 'number') {
                     progress = entry.progress;
                     keepProgress = true;
-                    if (entry.coder && !forceCoder) fileCoder = entry.coder;
+                    // 编码以打开时的内容自动识别为准；书架记录仅作初始显示
+                    if (forceCoder && entry.coder) fileCoder = entry.coder;
                     if (entry.lineLength) lineLength = entry.lineLength;
                 } else if (GM_getValue("thief-book-bookname", "") === currentBookName) {
                     progress = parseFloat(GM_getValue("thief-book-progress", 0));
@@ -1173,16 +1181,69 @@
                 bookmode = true;
                 document.getElementById('thief-book-settings').classList.add('thief-book-semi-hide');
 
-                loadTxt(file, keepProgress, md5);
+                loadTxt(file, keepProgress, md5, forceCoder);
             });
         }
 
-        function loadTxt(file, keepProgress, md5) {
+        // ---------- 编码规范化与自动识别 ----------
+        // gb2312 / gbk 统一映射到 gb18030（GB 系超集，浏览器 TextDecoder 原生支持）
+        function normCoder(c) {
+            if (!c) return 'utf-8';
+            c = c.toLowerCase();
+            if (c === 'gb2312' || c === 'gbk' || c === 'gb18030') return 'gb18030';
+            return c;
+        }
+        const CODER_LIST = ['utf-8', 'gb18030', 'big5'];
+        // 中文高频字（简繁混合），用于给候选解码结果打分：正确编码命中率显著更高
+        const COMMON_HANZI = new Set((
+            '的一是不了人我在有他这为之大来以个中上们到说国和地也子时道出而要于就下得可你年生自会那后能对着事其里所去行过家十用发天如然作方成者多日都三小军二无同么经法当起与好看学进种将还分此心前面又定见只主没公从' +
+            '個說為來時國體學會發經動電書長門問間東車馬鳥風飛魚龍萬與專這那麼樣還過進運開關聽見語話讀寫對實際點幾張當後裡於著' +
+            '，。！？：；、（）《》“”‘’…—·'
+        ).split(''));
+        function detectEncoding(buffer) {
+            const bytes = new Uint8Array(buffer);
+            const len = bytes.length;
+            if (len === 0) return 'utf-8';
+            // 1) BOM 优先
+            if (len >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) return 'utf-8';
+            if (len >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) return 'utf-16le';
+            if (len >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) return 'utf-16be';
+            // 2) 采样前 64KB（对齐，避免截断多字节字符）
+            const sample = bytes.subarray(0, Math.min(len, 65536));
+            let best = 'utf-8', bestScore = -1e9;
+            for (let enc of CODER_LIST) {
+                let str;
+                try { str = new TextDecoder(enc, { fatal: true }).decode(sample); }
+                catch(e) { continue; } // 严格解码失败，排除该编码
+                let common = 0, cjk = 0, bad = 0;
+                for (let i = 0; i < str.length; i++) {
+                    let c = str.charCodeAt(i);
+                    if (c >= 0x4E00 && c <= 0x9FFF) {
+                        cjk++;
+                        if (COMMON_HANZI.has(str[i])) common++;
+                    } else if (c === 0xFFFD || (c < 0x20 && c !== 9 && c !== 10 && c !== 13)) {
+                        bad++;
+                    }
+                }
+                // 高频字命中是主要判据；CJK 占比次之；控制字符/替换符重罚
+                let score = common * 5 + cjk * 0.5 - bad * 20;
+                // UTF-8 严格通过且含中文，给予强优先（GBK 字节流几乎不可能整体通过 UTF-8 严格校验）
+                if (enc === 'utf-8' && cjk > 0) score += 1000;
+                if (score > bestScore) { bestScore = score; best = enc; }
+            }
+            return best;
+        }
+        function decodeWithCoder(buffer, coder) {
+            return new TextDecoder(normCoder(coder)).decode(buffer);
+        }
+
+        function loadTxt(file, keepProgress, md5, forceCoder) {
             let isEpub = /\.epub$/i.test(file.name);
             if (isEpub) {
                 loadEpub(file).then(function(result){
                     text = result.text;
                     epubToc = result.toc || null;
+                    currentFileBuffer = null;
                     parseText(keepProgress);
                     addToShelf(text, { md5: md5, size: file.size, large: file.size > FULL_TEXT_LIMIT, toc: epubToc });
                 }).catch(function(err){
@@ -1193,11 +1254,17 @@
             epubToc = null;
             let fr = new FileReader();
             fr.onload = function(){
-                text = fr.result;
+                currentFileBuffer = fr.result;
+                // 自动识别编码（手动切换时沿用用户指定）
+                let detected = detectEncoding(currentFileBuffer);
+                let useCoder = forceCoder ? normCoder(fileCoder) : detected;
+                fileCoder = useCoder;
+                $('thief-book-currentcoder').innerText = fileCoder;
+                text = decodeWithCoder(currentFileBuffer, fileCoder);
                 parseText(keepProgress);
                 addToShelf(text, { md5: md5, size: file.size, large: file.size > FULL_TEXT_LIMIT, toc: null });
             };
-            fr.readAsText(file, fileCoder);
+            fr.readAsArrayBuffer(file);
         }
 
         // ---------- EPUB 纯文本解析（原生 ZIP + DecompressionStream，无外部依赖） ----------
@@ -1514,22 +1581,32 @@
             saveProgress();
         }
 
-        function tryFileCoder(){
-            let encodingList = ['utf-8','gb2312','gbk','big5'];
-            let i = encodingList.indexOf(fileCoder) + 1;
-            if(i>=encodingList.length) i=0;
-            fileCoder = encodingList[i];
+        // 用当前原始字节按指定编码重新解码（不重算 MD5/书架）
+        function redecodeCurrent(newCoder) {
+            if (!currentFileBuffer) { alert("请重新选择文件后再切换编码"); return false; }
+            fileCoder = normCoder(newCoder);
             GM_setValue("thief-book-encoder", fileCoder);
             $('thief-book-currentcoder').innerText = fileCoder;
-            if(bookmode && shelf[currentBookName]) {
-                // 用新编码重新读取当前文件
-                let oSelect = $('thief-book-selectFile');
-                if(oSelect.files && oSelect.files[0] && oSelect.files[0].name === currentBookName) {
-                    initBook(true);
-                    return;
-                }
+            text = decodeWithCoder(currentFileBuffer, fileCoder);
+            parseText(true);
+            if (bookmode && shelf[currentBookName]) saveShelfField('coder', fileCoder);
+            return true;
+        }
+        // 左键点击编码标签：根据内容自动识别并切换到最佳编码
+        function autoDetectCoder() {
+            if (!currentFileBuffer) { alert("请先打开一本书"); return; }
+            let detected = detectEncoding(currentFileBuffer);
+            if (detected === fileCoder) {
+                alert("当前已是自动识别的最佳编码：" + fileCoder + "\n如需手动切换，请右键点击编码标签。");
+                return;
             }
-            initBook(true);
+            if (redecodeCurrent(detected)) alert("已自动识别并切换编码为：" + fileCoder);
+        }
+        // 右键点击编码标签：在候选编码间手动轮换
+        function tryFileCoder(){
+            let i = CODER_LIST.indexOf(normCoder(fileCoder)) + 1;
+            if (i >= CODER_LIST.length) i = 0;
+            redecodeCurrent(CODER_LIST[i]);
         }
     })();
 })();
