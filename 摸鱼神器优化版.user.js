@@ -1,15 +1,15 @@
 // ==UserScript==
 // @name                      摸鱼神器优化版
 // @namespace                 No Space
-// @version                   2.1.0
+// @version                   2.2.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
-// @author                    CyberLazyBoy----elizabeth62dxbolf3o3ym5t@gmail.com
+// @author                    JokerHuu
 // @license                   MIT
 // @match                     http*://*/*
 // @grant                     GM_setValue
 // @grant                     GM_getValue
 // @grant                     GM_deleteValue
-// @website                   https://greasyfork.org/zh-CN/scripts/479230
+// @website                   https://greasyfork.org/zh-CN/scripts/613583
 // ==/UserScript==
 
 /*
@@ -27,9 +27,9 @@
     'use strict';
 
     (function() {
-        let text = '请打开文件 (.txt / .epub)\nF1:唤醒/隐藏 | 鼠标停在左下角2秒:设置';
+        let text = '请打开文件 (.txt / .epub)\nF1:唤醒/隐藏 | 悬浮1.2秒或点击左下角:设置';
         let lines = [];
-        let lineLength = parseInt(GM_getValue("thief-book-linelength", 20));
+        let lineLength = parseInt(GM_getValue("thief-book-linelength", 40));
         let pointer = 0;
         let keyNextLine = 'Period';
         let keyPreLine = 'Comma';
@@ -51,14 +51,14 @@
         let currentFileBuffer = null; // 当前打开文件的原始字节，用于自动识别/切换编码
         let currentBookName = "";
         let allBookmarks = GM_getValue("thief-book-manual-bookmarks", {});
-        let opacityVal = parseFloat(GM_getValue("thief-book-opacity", 0.5));
+        let opacityVal = parseFloat(GM_getValue("thief-book-opacity", 0.9));
         let floatOpacityVal = parseFloat(GM_getValue("thief-book-float-opacity", 0.55)); // 悬浮窗透明度
-        let customColor = GM_getValue("thief-book-custom-color", "#555555");
-        let fontSizeVal = parseInt(GM_getValue("thief-book-font-size-val", 11));
+        let customColor = GM_getValue("thief-book-custom-color", "#2b2b2b");
+        let fontSizeVal = parseInt(GM_getValue("thief-book-font-size-val", 12));
         let customFont = GM_getValue("thief-book-font-family", 'Arial, "Microsoft YaHei", sans-serif');
         // 文字底色
-        let textBgEnabled = !!GM_getValue("thief-book-textbg-enabled", false);
-        let textBgColor = GM_getValue("thief-book-textbg-color", "#faf3d0");
+        let textBgEnabled = !!GM_getValue("thief-book-textbg-enabled", true);
+        let textBgColor = GM_getValue("thief-book-textbg-color", "#e6e6e6");
         // 书架：{ [bookName]: { md5, size, large, progress, coder, lineLength, lastRead } }
         // 全文单独存 GM 键 "thief-book-content#<书名>"，与进度元数据分离，避免翻页时反复写入大文本
         // 混合模式：≤30MB 存全文可秒开；>30MB 只存 MD5 指纹+进度，打开时选文件校验续读
@@ -120,6 +120,11 @@
             '  padding-bottom: 8px; margin-bottom: 6px; border-bottom: 1px solid #e5e5e5;' +
             '}' +
             '.tb-title { font-size: 13px; font-weight: 600; color: #222; }' +
+            '.tb-bookname-bar {' +
+            '  font-size: 12px; font-weight: 500; color: #555; background: #eef4fb;' +
+            '  border-radius: 4px; padding: 5px 8px; margin-bottom: 8px;' +
+            '  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' +
+            '}' +
             '.tb-header-right { display: flex; align-items: center; gap: 6px; }' +
             '.tb-coder-tag {' +
             '  font-size: 11px; color: #666; background: #eee; padding: 2px 6px; border-radius: 4px;' +
@@ -219,6 +224,12 @@
             '  flex: 0 0 auto !important; cursor: pointer !important;' +
             '}' +
             '#thief-book-div .tb-item-del:hover { color: #e33 !important; }' +
+            '#thief-book-div .tb-shelf-item { align-items: flex-start !important; gap: 8px !important; padding: 8px 10px !important; }' +
+            '#thief-book-div .tb-cover {' +
+            '  width: 42px !important; height: 59px !important; flex: 0 0 42px !important;' +
+            '  object-fit: cover !important; border-radius: 3px !important;' +
+            '  border: 1px solid rgba(0,0,0,0.08) !important; background: #eee !important;' +
+            '}' +
             '#thief-book-div .tb-empty { padding: 16px 10px !important; color: #999 !important; text-align: center !important; line-height: 1.6 !important; }' +
             '#thief-book-searchbox {' +
             '  border: 1px solid #888; display: none; width: 320px; height: 130px;' +
@@ -280,9 +291,10 @@
             '    <div class="tb-header">\n' +
             '      <span class="tb-title">📖 摸鱼阅读器</span>\n' +
             '      <span class="tb-header-right">\n' +
-            '        <span id="thief-book-currentcoder" class="tb-coder-tag" title="点击自动识别并切换编码，右键手动轮换">utf-8</span>\n' +
+            '        <span id="thief-book-currentcoder" class="tb-coder-tag" title="点击切换编码">utf-8</span>\n' +
             '      </span>\n' +
             '    </div>\n' +
+            '    <div id="thief-book-bookname-bar" class="tb-bookname-bar" style="display:none"></div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">打开小说</span>\n' +
             '      <label class="tb-btn tb-btn-primary" title="打开 .txt / .epub 小说并自动加入书架">📂 选择文件\n' +
@@ -466,13 +478,27 @@
         $('thief-book-customFontRow').style.display = isCustomFont ? 'flex' : 'none';
         $('thief-book-customFontInput').value = isCustomFont ? customFont : '';
 
+        // 书名号显示当前书名（从文件名提取，去掉扩展名）
+        function prettyBookTitle(name) {
+            if (!name) return '';
+            let base = name.replace(/\.(txt|epub)$/i, '');
+            // 已有书名号的直接保留《...》部分
+            let m = base.match(/《([^》]+)》/);
+            if (m) return '《' + m[1] + '》';
+            return '《' + base + '》';
+        }
+        function updateBookTitleBar(name) {
+            let bar = $('thief-book-bookname-bar');
+            if (!bar) return;
+            if (name) { bar.textContent = prettyBookTitle(name); bar.style.display = 'block'; }
+            else { bar.textContent = ''; bar.style.display = 'none'; }
+        }
+        updateBookTitleBar(currentBookName);
+
         fileCoder = normCoder(fileCoder);
         $('thief-book-currentcoder').innerText = fileCoder;
-        // 点击编码标签：自动识别并切换；右键：手动轮换候选
-        $('thief-book-currentcoder').addEventListener('click', function(){ autoDetectCoder(); });
-        $('thief-book-currentcoder').addEventListener('contextmenu', function(e){
-            e.preventDefault(); tryFileCoder();
-        });
+        // 点击编码标签：立即轮换候选编码（无弹窗）
+        $('thief-book-currentcoder').addEventListener('click', function(){ tryFileCoder(); });
         updateShelfCount();
         applyOpacity(opacityVal);
         applyTextBg();
@@ -550,7 +576,9 @@
             if (bookmode) {
                 saveShelfField('lineLength', lineLength);
             }
-            parseText(true);
+            // 记录当前行的字符偏移锚点，重排后定位到同一段文字
+            let anchor = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : undefined;
+            parseText(true, anchor);
         });
 
         function applyOpacity(val) {
@@ -702,6 +730,7 @@
                 for (let k in shelf) {
                     if (bookHasFull(k)) {
                         try { GM_deleteValue(contentKey(k)); } catch(_) {}
+                        delBookCover(k);
                         shelf[k].content = null; shelf[k].large = true; cleared++;
                     }
                 }
@@ -715,6 +744,54 @@
                 }
             }
         }
+        // ---------- 书籍封面与元数据 ----------
+        function coverKey(name) { return "thief-book-cover#" + name; }
+        function getBookCover(name) { return GM_getValue(coverKey(name), null); }
+        function setBookCover(name, dataUrl) {
+            if (!dataUrl) return;
+            try { GM_setValue(coverKey(name), dataUrl); } catch(e) {}
+        }
+        function delBookCover(name) { try { GM_deleteValue(coverKey(name)); } catch(e) {} }
+        // 默认封面：按书名生成一张渐变书本封面（SVG dataURL，无需存储）
+        function defaultCover(title, author) {
+            let t = (title || '书').replace(/[《》]/g, '');
+            let ch = t.charAt(0) || '书';
+            let short = t.length > 8 ? t.slice(0, 8) + '…' : t;
+            let palette = [['#5b8def','#3a63c8'],['#e07a5f','#c2543c'],['#52b788','#2d8a62'],
+                           ['#9b72cf','#7246ad'],['#e9a23b','#c47a1c'],['#4a90a4','#2b6b7d']];
+            let hash = 0; for (let i=0;i<t.length;i++) hash = (hash*31 + t.charCodeAt(i)) >>> 0;
+            let p = palette[hash % palette.length];
+            let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="168">' +
+                '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+                '<stop offset="0" stop-color="'+p[0]+'"/><stop offset="1" stop-color="'+p[1]+'"/></linearGradient></defs>' +
+                '<rect width="120" height="168" rx="6" fill="url(#g)"/>' +
+                '<rect x="8" y="8" width="104" height="152" rx="3" fill="none" stroke="rgba(255,255,255,.35)"/>' +
+                '<text x="60" y="72" font-size="42" font-weight="bold" fill="#fff" text-anchor="middle" font-family="sans-serif">'+ch+'</text>' +
+                '<text x="60" y="122" font-size="11" fill="rgba(255,255,255,.92)" text-anchor="middle" font-family="sans-serif">'+short.replace(/[<>&]/g,'')+'</text>' +
+                '</svg>';
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+        // 从文件名/文本解析书名与作者
+        function parseBookMeta(name, textContent, extracted) {
+            let title = (extracted && extracted.title) || '';
+            let author = (extracted && extracted.author) || '';
+            let base = (name || '').replace(/\.(txt|epub)$/i, '');
+            if (!title) {
+                let m = base.match(/《([^》]+)》/);
+                title = m ? m[1] : base.replace(/作者[:：].*$/i, '').replace(/\([^)]*\)/g, '').trim();
+            }
+            if (!author) {
+                let m = base.match(/作者[:：]\s*([^\s(（]+)/i);
+                if (m) author = m[1];
+                else if (textContent) {
+                    let head = textContent.slice(0, 1500);
+                    let a = head.match(/作者[：:]\s*([^\s，。,\n]{1,20})/);
+                    if (a) author = a[1];
+                }
+            }
+            return { title: title || base || '未命名', author: author || '' };
+        }
+
         // 收录/更新到书架：≤30MB 存全文（独立键），否则只存元数据+MD5
         function addToShelf(content, meta) {
             if(!currentBookName) return;
@@ -726,7 +803,11 @@
                 storedContent = setBookContent(currentBookName, content);
                 isLarge = !storedContent; // 存不下则降级为仅进度
             }
+            let bm = parseBookMeta(currentBookName, content, { title: meta.title, author: meta.author });
+            if (meta.cover) setBookCover(currentBookName, meta.cover);
             shelf[currentBookName] = {
+                title: bm.title,
+                author: bm.author,
                 md5: meta.md5 || entry.md5 || null,
                 size: meta.size || entry.size || 0,
                 large: isLarge,
@@ -750,12 +831,14 @@
         function removeFromShelf(name) {
             delete shelf[name];
             try { GM_deleteValue(contentKey(name)); } catch(e) {}
+            delBookCover(name);
             persistShelf();
             updateShelfCount();
             renderShelf();
         }
         function applyShelfEntry(name, entry) {
             currentBookName = name;
+            updateBookTitleBar(name);
             text = getBookContent(name);
             epubToc = entry.toc || null;
             fileCoder = normCoder(entry.coder || fileCoder);
@@ -814,22 +897,24 @@
             names.forEach(function(name){
                 let entry = shelf[name];
                 let pct = Math.round((entry.progress || 0) * 100);
-                let date = entry.lastRead ? new Date(entry.lastRead).toLocaleDateString() : '';
                 let hasFull = bookHasFull(name);
-                let sizeStr = entry.size ? (entry.size / 1024 / 1024).toFixed(1) + 'MB' : '';
-                let modeTag = hasFull ? '全文' : '仅进度·需选文件';
-                let sub = '进度 ' + pct + '% · ' + modeTag + (sizeStr ? ' · ' + sizeStr : '') + (date ? ' · ' + date : '');
+                let bm = parseBookMeta(name, null, { title: entry.title, author: entry.author });
+                let cover = getBookCover(name) || defaultCover(bm.title, bm.author);
+                let sub = (bm.author ? bm.author + ' · ' : '') + '进度 ' + pct + '%' +
+                          (hasFull ? '' : ' · 需选文件');
                 let div = document.createElement('div');
-                div.className = 'tb-item';
-                div.title = hasFull ? ('点击打开：' + name) : ('点击后需选择原文件续读：' + name);
+                div.className = 'tb-item tb-shelf-item';
+                div.title = hasFull ? ('点击打开：' + bm.title) : ('点击后需选择原文件续读：' + bm.title);
                 div.innerHTML =
+                    '<img class="tb-cover" alt="">' +
                     '<div class="tb-item-main">' +
                     '  <div class="tb-item-name"></div>' +
                     '  <div class="tb-item-sub"></div>' +
                     '</div>' +
                     '<span class="tb-item-del" title="从书架移除">×</span>';
+                div.querySelector('.tb-cover').src = cover;
                 div.querySelector('.tb-item-sub').textContent = sub;
-                div.querySelector('.tb-item-name').textContent = name;
+                div.querySelector('.tb-item-name').textContent = '《' + bm.title + '》';
                 div.addEventListener('click', function(e){
                     if(e.target.classList.contains('tb-item-del')) {
                         removeFromShelf(name);
@@ -861,11 +946,14 @@
                 setPanelOpen(panel, true);
             }
         }
+        function curCharOffset() {
+            return (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : 0;
+        }
         function addBookmark() {
             if(!bookmode || !currentBookName) { alert("请先打开一本书"); return; }
             let bms = allBookmarks[currentBookName] || [];
             let preview = lines[pointer] ? lines[pointer].substring(0, 20) : "Empty";
-            bms.push({ pos: pointer, text: preview + "...", time: new Date().toLocaleTimeString() });
+            bms.push({ pos: pointer, char: curCharOffset(), text: preview + "...", time: new Date().toLocaleTimeString() });
             allBookmarks[currentBookName] = bms;
             GM_setValue("thief-book-manual-bookmarks", allBookmarks);
             alert("书签已添加: " + preview);
@@ -903,18 +991,22 @@
                     if(e.target.classList.contains('tb-item-del')) {
                         removeBookmark(index);
                     } else {
-                        gotoLine(bm.pos);
+                        gotoBookmark(bm);
                         setPanelOpen(panel, false);
                     }
                 });
                 panel.appendChild(div);
             });
         }
+        function gotoBookmark(bm) {
+            if (typeof bm.char === 'number') gotoLine(offsetToLine(bm.char));
+            else gotoLine(bm.pos);
+        }
         function addBookmarkSilent() {
             if(!bookmode || !currentBookName) return;
             let bms = allBookmarks[currentBookName] || [];
             let preview = lines[pointer] ? lines[pointer].trim().substring(0, 20) : "Empty";
-            bms.push({ pos: pointer, text: preview + "...", time: new Date().toLocaleTimeString() });
+            bms.push({ pos: pointer, char: curCharOffset(), text: preview + "...", time: new Date().toLocaleTimeString() });
             allBookmarks[currentBookName] = bms;
             GM_setValue("thief-book-manual-bookmarks", allBookmarks);
             alert("🔖 书签已添加: " + preview);
@@ -1159,6 +1251,7 @@
                 }
 
                 currentBookName = matchedName || file.name;
+                updateBookTitleBar(currentBookName);
                 let entry = shelf[currentBookName];
                 let keepProgress = false;
 
@@ -1208,13 +1301,23 @@
             if (len >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) return 'utf-8';
             if (len >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) return 'utf-16le';
             if (len >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) return 'utf-16be';
-            // 2) 采样前 64KB（对齐，避免截断多字节字符）
-            const sample = bytes.subarray(0, Math.min(len, 65536));
-            let best = 'utf-8', bestScore = -1e9;
+            // 2) 采样前 64KB，末尾回退最多 4 字节，避免截断多字节字符导致 fatal 误判
+            const end = Math.min(len, 65536);
+            let sample = bytes.subarray(0, end);
+            for (let trim = 0; trim <= 4; trim++) {
+                let s = bytes.subarray(0, end - trim);
+                // 只要有一个候选能严格解码就采用这个不被截断的采样
+                let ok = CODER_LIST.some(enc => {
+                    try { new TextDecoder(enc, { fatal: true }).decode(s); return true; }
+                    catch(e) { return false; }
+                });
+                if (ok) { sample = s; break; }
+            }
+            let best = 'gb18030', bestScore = -1e9;
             for (let enc of CODER_LIST) {
-                let str;
+                let str, strictOk = true;
                 try { str = new TextDecoder(enc, { fatal: true }).decode(sample); }
-                catch(e) { continue; } // 严格解码失败，排除该编码
+                catch(e) { strictOk = false; str = new TextDecoder(enc).decode(sample); }
                 let common = 0, cjk = 0, bad = 0;
                 for (let i = 0; i < str.length; i++) {
                     let c = str.charCodeAt(i);
@@ -1225,10 +1328,10 @@
                         bad++;
                     }
                 }
-                // 高频字命中是主要判据；CJK 占比次之；控制字符/替换符重罚
-                let score = common * 5 + cjk * 0.5 - bad * 20;
+                // 高频字命中是主要判据；CJK 占比次之；替换符/控制字符重罚；严格解码失败额外扣分
+                let score = common * 5 + cjk * 0.5 - bad * 30 - (strictOk ? 0 : 500);
                 // UTF-8 严格通过且含中文，给予强优先（GBK 字节流几乎不可能整体通过 UTF-8 严格校验）
-                if (enc === 'utf-8' && cjk > 0) score += 1000;
+                if (enc === 'utf-8' && strictOk && cjk > 0) score += 1000;
                 if (score > bestScore) { bestScore = score; best = enc; }
             }
             return best;
@@ -1245,7 +1348,8 @@
                     epubToc = result.toc || null;
                     currentFileBuffer = null;
                     parseText(keepProgress);
-                    addToShelf(text, { md5: md5, size: file.size, large: file.size > FULL_TEXT_LIMIT, toc: epubToc });
+                    addToShelf(text, { md5: md5, size: file.size, large: file.size > FULL_TEXT_LIMIT,
+                        toc: epubToc, title: result.title, author: result.author, cover: result.cover });
                 }).catch(function(err){
                     alert("EPUB 解析失败：" + (err && err.message ? err.message : err));
                 });
@@ -1355,12 +1459,23 @@
             const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
             const opfXml = await entryText(entries, opfPath);
             const oDoc = new DOMParser().parseFromString(opfXml, 'application/xml');
-            // 2. manifest: id -> {href, type}
+            // 1.5 书名/作者元数据
+            let metaTitle = '', metaAuthor = '';
+            let titleEl = oDoc.getElementsByTagName('title')[0];
+            if (titleEl) metaTitle = (titleEl.textContent || '').trim();
+            for (let m of Array.from(oDoc.getElementsByTagName('meta'))) {
+                let nm = (m.getAttribute('name') || '').toLowerCase();
+                if (nm === 'author' || nm === 'dc:author') metaAuthor = (m.getAttribute('content') || '').trim();
+            }
+            let creatorEl = oDoc.getElementsByTagName('creator')[0];
+            if (!metaAuthor && creatorEl) metaAuthor = (creatorEl.textContent || '').trim();
+            // 2. manifest: id -> {href, type, properties}
             const manifest = {};
             Array.from(oDoc.getElementsByTagName('item')).forEach(function(it){
                 manifest[it.getAttribute('id')] = {
                     href: normalizeZipPath(opfDir, it.getAttribute('href') || ''),
-                    type: (it.getAttribute('media-type') || '')
+                    type: (it.getAttribute('media-type') || ''),
+                    properties: (it.getAttribute('properties') || '')
                 };
             });
             // 3. spine 顺序
@@ -1430,10 +1545,35 @@
                     if (ch) mappedToc.push({ offset: ch.offset, title: t.title });
                 });
             }
-            return { text: fullText, toc: mappedToc.length ? mappedToc : null };
+            // 7. 提取封面图 -> base64 dataURL（优先 properties=cover-image，其次 meta name=cover，再次首张图片）
+            let coverDataUrl = null;
+            let coverEntry = Object.values(manifest).find(m => /cover-image/.test(m.properties));
+            if (!coverEntry) {
+                let coverMeta = Array.from(oDoc.getElementsByTagName('meta')).find(m => (m.getAttribute('name') || '').toLowerCase() === 'cover');
+                if (coverMeta && manifest[coverMeta.getAttribute('content')]) coverEntry = manifest[coverMeta.getAttribute('content')];
+            }
+            if (!coverEntry) coverEntry = Object.values(manifest).find(m => /^image\//.test(m.type));
+            if (coverEntry && entries[coverEntry.href]) {
+                try {
+                    const e = entries[coverEntry.href];
+                    const bytes = e.method === 0 ? e.data : await inflateRaw(e.data);
+                    coverDataUrl = bytesToDataUrl(bytes, coverEntry.type || 'image/jpeg');
+                } catch(e) {}
+            }
+            return { text: fullText, toc: mappedToc.length ? mappedToc : null,
+                     title: metaTitle, author: metaAuthor, cover: coverDataUrl };
+        }
+        // 字节数组 -> base64 dataURL
+        function bytesToDataUrl(bytes, mime) {
+            let bin = '';
+            const CH = 0x8000;
+            for (let i = 0; i < bytes.length; i += CH) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+            }
+            return 'data:' + (mime || 'image/jpeg') + ';base64,' + btoa(bin);
         }
 
-        function parseText(keepProgress) {
+        function parseText(keepProgress, anchorChar) {
             tocCache = null;
             if (speaking) stopSpeak();
             let parsed = parseLines(text);
@@ -1443,8 +1583,15 @@
             if (lines.length === 0) lines = ["Empty File"];
 
             if (keepProgress) {
-                pointer = Math.round(progress * (lines.length - 1));
+                if (typeof anchorChar === 'number') {
+                    // 用字符偏移锚点定位，行宽变化时仍停在同一段文字
+                    pointer = offsetToLine(anchorChar);
+                } else {
+                    pointer = Math.round(progress * (lines.length - 1));
+                }
             } else { pointer = 0; progress = 0; }
+            // 同步百分比进度（供书架/滑条显示）
+            if (lines.length > 1) progress = pointer / (lines.length - 1);
 
             if(pointer >= lines.length) pointer = lines.length - 1;
             if(pointer < 0) pointer = 0;
@@ -1583,7 +1730,7 @@
 
         // 用当前原始字节按指定编码重新解码（不重算 MD5/书架）
         function redecodeCurrent(newCoder) {
-            if (!currentFileBuffer) { alert("请重新选择文件后再切换编码"); return false; }
+            if (!currentFileBuffer) return false;
             fileCoder = normCoder(newCoder);
             GM_setValue("thief-book-encoder", fileCoder);
             $('thief-book-currentcoder').innerText = fileCoder;
@@ -1592,17 +1739,7 @@
             if (bookmode && shelf[currentBookName]) saveShelfField('coder', fileCoder);
             return true;
         }
-        // 左键点击编码标签：根据内容自动识别并切换到最佳编码
-        function autoDetectCoder() {
-            if (!currentFileBuffer) { alert("请先打开一本书"); return; }
-            let detected = detectEncoding(currentFileBuffer);
-            if (detected === fileCoder) {
-                alert("当前已是自动识别的最佳编码：" + fileCoder + "\n如需手动切换，请右键点击编码标签。");
-                return;
-            }
-            if (redecodeCurrent(detected)) alert("已自动识别并切换编码为：" + fileCoder);
-        }
-        // 右键点击编码标签：在候选编码间手动轮换
+        // 点击编码标签：在候选编码间立即轮换（无弹窗）
         function tryFileCoder(){
             let i = CODER_LIST.indexOf(normCoder(fileCoder)) + 1;
             if (i >= CODER_LIST.length) i = 0;
