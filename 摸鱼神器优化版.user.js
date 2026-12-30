@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.2.0
+// @version                   4.3.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -193,10 +193,10 @@
             '  white-space: nowrap;' +
             '}' +
             '.tb-bar-line { display: flex; align-items: center; gap: 6px; }' +
+            '.tb-bar-chapline { padding-top: 3px; border-top: 1px solid #dbeafe; }' +
             '.tb-bar-book { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }' +
-            '.tb-bar-chap { display: block; font-weight: 500; font-size: 11px; color: #475569;' +
-            '  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;' +
-            '  padding-top: 3px; border-top: 1px solid #dbeafe; }' +
+            '.tb-bar-chap { flex: 1 1 auto; min-width: 0; font-weight: 500; font-size: 11px; color: #475569;' +
+            '  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }' +
             '.tb-bar-chap:hover { color: #1677d2; }' +
             '.tb-bar-meta { flex: 0 0 auto; font-variant-numeric: tabular-nums; color: #334155; }' +
             '.tb-bar-actions { flex: 0 0 auto; display: inline-flex; gap: 3px; }' +
@@ -467,12 +467,14 @@
             '      <div class="tb-bar-line">' +
             '        <span id="thief-book-barBook" class="tb-bar-book"></span>' +
             '        <span id="thief-book-barMeta" class="tb-bar-meta"></span>' +
+            '      </div>' +
+            '      <div class="tb-bar-line tb-bar-chapline">' +
+            '        <span id="thief-book-barChap" class="tb-bar-chap" title="点击打开目录"></span>' +
             '        <span class="tb-bar-actions">' +
             '          <span id="thief-book-barPrevChap" class="tb-bar-btn" title="上一章">◀ 上一章</span>' +
             '          <span id="thief-book-barNextChap" class="tb-bar-btn" title="下一章">下一章 ▶</span>' +
             '        </span>' +
             '      </div>' +
-            '      <span id="thief-book-barChap" class="tb-bar-chap" title="点击打开目录"></span>' +
             '    </div>\n' +
             '    <div class="tb-main-body">\n' +
             '    <div class="tb-row">\n' +
@@ -763,7 +765,7 @@
             let idx = currentChapterIndex();
             let chapName = (idx >= 0 && items[idx]) ? items[idx].title : '';
             if (chapEl) { chapEl.textContent = chapName; chapEl.title = chapName; }
-            meta.textContent = pct;
+            meta.textContent = '阅读进度：' + pct;
             if (prevBtn) prevBtn.disabled = !(items.length && idx > 0);
             if (nextBtn) nextBtn.disabled = !(items.length && idx >= 0 && idx < items.length - 1);
         }
