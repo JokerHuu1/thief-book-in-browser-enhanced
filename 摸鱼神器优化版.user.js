@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   2.9.0
+// @version                   3.0.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -76,7 +76,7 @@
         // 全文单独存 GM 键 "thief-book-content#<书名>"，与进度元数据分离，避免翻页时反复写入大文本
         // 混合模式：≤30MB 存全文可秒开；>30MB 只存 MD5 指纹+进度，打开时选文件校验续读
         const FULL_TEXT_LIMIT = 30 * 1024 * 1024; // 30MB 全文缓存阈值
-        const RAW_BUFFER_LIMIT = 15 * 1024 * 1024; // 15MB 原始字节缓存阈值（供强制切换编码，更保守避免占用翻倍超限）
+        const RAW_BUFFER_LIMIT = 30 * 1024 * 1024; // 原始字节缓存阈值（与全文一致，确保能秒开的书都能强制切换编码）
         let shelf = GM_getValue("thief-book-shelf", {});
         let pendingBookName = ""; // 从书架点击大书后，等待用户重选文件匹配
         let pendingForceCoder = ""; // 强制切换编码时，等待用户重选文件后按此编码解码
@@ -163,10 +163,11 @@
             '.tb-line-count { display: flex; gap: 4px; flex: 1; }' +
             '.tb-lc-btn {' +
             '  flex: 1; text-align: center; padding: 3px 0; font-size: 11px;' +
-            '  border: 1px solid #d0d0d0; border-radius: 4px; background: #fff; cursor: pointer;' +
+            '  border: 1px solid #dfe4eb; border-radius: 5px; background: #fff; cursor: pointer; transition: 0.15s;' +
             '}' +
             '.tb-lc-btn:hover { background: #f0f6ff; border-color: #409eff; }' +
-            '.tb-lc-btn.active { background: #409eff; border-color: #409eff; color: #fff; }' +
+            '.tb-lc-btn.active { background: #409eff; border-color: #409eff; color: #fff; font-weight: 600; }' +
+            '.tb-switch-desc { font-size: 10px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }' +
             '.tb-jump-total { font-size: 10px; color: #888; text-align: right; margin-top: 2px; }' +
             '.tb-val {' +
             '  min-width: 36px; text-align: right; font-size: 11px; color: #374151; font-weight: 600;' +
@@ -310,11 +311,12 @@
             '.tb-chap-btn:hover { background:#eef5ff; border-color:#409eff; color:#1677d2; }' +
             '.tb-chap-name { flex:1; min-width:0; font-size:11px; font-weight:600; color:#374151; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
             '.tb-jump-row { display:flex; align-items:center; gap:6px; margin-top:1px; }' +
-            '.tb-seg { display:inline-flex; flex:0 0 auto; background:#eef1f5; border:1px solid #e2e6ec; border-radius:6px; padding:2px; gap:2px; }' +
-            '.tb-seg-btn { padding:2px 7px; font-size:10px; color:#6b7280; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
-            '.tb-seg-btn.active { background:#fff; color:#1677d2; font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,0.08); }' +
+            '.tb-seg { display:inline-flex; flex:0 0 auto; background:#f1f5f9; border:1px solid #e5eaf0; border-radius:6px; padding:2px; gap:2px; }' +
+            '.tb-seg-btn { padding:2px 8px; font-size:10px; color:#64748b; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
+            '.tb-seg-btn:hover { color:#1677d2; }' +
+            '.tb-seg-btn.active { background:#409eff; color:#fff; font-weight:600; box-shadow:0 1px 3px rgba(46,142,240,0.35); }' +
             '.tb-seg-pos { flex: 1; }' +
-            '.tb-seg-pos .tb-seg-btn { flex: 1; padding: 2px 0; }' +
+            '.tb-seg-pos .tb-seg-btn { flex: 1; padding: 3px 0; }' +
             '.tb-jump-input { width:50px; height:22px; border:1px solid #dfe4eb; border-radius:5px; padding:0 5px; font-size:11px; box-sizing:border-box; }' +
             '.tb-jump-unit { font-size:10px; color:#888; }' +
             '.tb-jump-confirm { padding:3px 10px; font-size:11px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
@@ -328,6 +330,12 @@
             '#thief-book-div .tb-toc-vol.collapsed .tb-vol-arrow { transform:rotate(-90deg); }' +
             '#thief-book-div .tb-toc-item.cur { background:#e6f2ff !important; color:#1677d2; font-weight:600; border-left:3px solid #409eff; }' +
             '#thief-book-div .tb-toc-hidden { display:none !important; }' +
+            '.tb-toast { position:fixed; left:50%; bottom:64px; transform:translateX(-50%) translateY(8px);' +
+            '  background:rgba(30,41,59,0.92); color:#fff; font-size:12px; padding:7px 14px; border-radius:20px;' +
+            '  box-shadow:0 4px 14px rgba(0,0,0,0.2); z-index:2147483647; opacity:0; pointer-events:none;' +
+            '  transition:opacity 0.2s, transform 0.2s; white-space:nowrap; max-width:90vw; overflow:hidden; text-overflow:ellipsis;' +
+            '  font-family:-apple-system,"Microsoft YaHei",Arial,sans-serif; }' +
+            '.tb-toast.tb-toast-show { opacity:1; transform:translateX(-50%) translateY(0); }' +
             '.tb-help-line { padding:6px 2px; font-size:11px; color:#444; line-height:1.7; border-bottom:1px dashed #e8e8e8; }' +
             '.tb-help-k { display:inline-block; padding:1px 5px; background:#eef2f7; border:1px solid #d8dee8; border-radius:3px; font-size:10px; color:#333; }' +
             '#thief-book-searchbox {' +
@@ -448,11 +456,14 @@
             '      <span class="tb-label">距边</span>\n' +
             '      <input id="thief-book-lineMarginSlider" class="tb-slider" type="range" min="0" max="24" step="2" value="' + lineMargin + '">\n' +
             '      <span id="thief-book-lineMarginText" class="tb-val">' + lineMargin + 'px</span>\n' +
-            '      <label class="tb-switch" title="切到其他标签页或窗口时自动暂停翻页与朗读" style="margin-left:6px">\n' +
+            '    </div>\n' +
+            '    <div class="tb-row">\n' +
+            '      <span class="tb-label">失焦暂停</span>\n' +
+            '      <label class="tb-switch" title="切到其他标签页或窗口时自动暂停翻页与朗读">\n' +
             '        <input type="checkbox" id="thief-book-pauseBlurToggle"' + (pauseOnBlur ? ' checked' : '') + '>\n' +
             '        <span class="tb-switch-track"></span>\n' +
             '      </label>\n' +
-            '      <span class="tb-label" style="width:auto;flex:0 0 auto;text-align:left">失焦暂停</span>\n' +
+            '      <span class="tb-switch-desc">切后台自动暂停</span>\n' +
             '    </div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">智能清理</span>\n' +
@@ -460,7 +471,7 @@
             '        <input type="checkbox" id="thief-book-smartCleanToggle"' + (smartClean ? ' checked' : '') + '>\n' +
             '        <span class="tb-switch-track"></span>\n' +
             '      </label>\n' +
-            '      <span class="tb-label" style="width:auto;flex:0 0 auto;text-align:left;font-size:10px">合并断行 · 跳过空行/乱码</span>\n' +
+            '      <span class="tb-switch-desc">合并断行 · 去空行/乱码</span>\n' +
             '    </div>\n' +
             '    <div class="tb-section-title">外观</div>\n' +
             '    <div class="tb-row">\n' +
@@ -530,6 +541,7 @@
             '  </div>\n' +
             '  <div id="thief-book-lineBox" class="thief-book-line-box"></div>\n' +
             '</div>\n' +
+            '<div id="thief-book-toast" class="tb-toast"></div>\n' +
             '<div id="thief-book-searchbox">\n' +
             '   <div id="thief-book-searchbox-title">查找内容</div>\n' +
             '   <div class="thief-book-search-lines">\n' +
@@ -1121,7 +1133,7 @@
             text = getBookContent(name);
             currentFileBuffer = getBookRaw(name); // 恢复原始字节，支持强制切换编码
             epubToc = entry.toc || null;
-            fileCoder = normCoder(entry.coder || fileCoder);
+            fileCoder = /\.epub$/i.test(name) ? 'utf-8' : normCoder(entry.coder || fileCoder);
             lineLength = entry.lineLength || lineLength;
             progress = entry.progress || 0;
             $('thief-book-currentcoder').innerText = fileCoder;
@@ -1739,6 +1751,7 @@
                     text = result.text;
                     epubToc = result.toc || null;
                     currentFileBuffer = null;
+                    $('thief-book-currentcoder').innerText = 'utf-8'; // EPUB 固定 UTF-8
                     parseText(keepProgress);
                     addToShelf(text, { md5: md5, size: file.size, large: file.size > FULL_TEXT_LIMIT,
                         toc: epubToc, title: result.title, author: result.author, cover: result.cover });
@@ -2245,17 +2258,32 @@
             }
             return true;
         }
-        // 点击编码标签：强制轮换候选编码（应对自动识别不准），无原始字节时提示重选文件并记住目标编码
+        let toastTimer = null;
+        function showToast(msg) {
+            let el = $('thief-book-toast');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.add('tb-toast-show');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(function(){ el.classList.remove('tb-toast-show'); }, 2200);
+        }
+        // 点击编码标签：强制轮换候选编码（utf-8 → gb18030 → big5）
         function tryFileCoder(){
             let i = CODER_LIST.indexOf(normCoder(fileCoder)) + 1;
             if (i >= CODER_LIST.length) i = 0;
             let next = CODER_LIST[i];
-            if (redecodeCurrent(next)) return;
-            // 没有原始字节（超大书未缓存全文 / EPUB）：记住目标编码，提示重选原文件强制按此编码解码
-            if (!/\.epub$/i.test(currentBookName)) {
+            if (redecodeCurrent(next)) { showToast('编码已强制切换为 ' + next); return; }
+            // 没有原始字节（旧缓存书 / EPUB）：记住目标编码，请用户重选原文件强制解码
+            if (/\.epub$/i.test(currentBookName)) {
+                showToast('EPUB 为 UTF-8 文本，无需切换编码');
+                return;
+            }
+            if (currentBookName) {
                 pendingForceCoder = next;
-                alert("《" + currentBookName + "》未缓存原文件字节，请在接下来的窗口重新选择该 .txt，将以「" + next + "」强制解码。");
+                showToast('已选择「' + next + '」，请在弹窗中重选原 .txt 以强制切换');
                 $('thief-book-selectFile').click();
+            } else {
+                showToast('请先打开一本书');
             }
         }
 
