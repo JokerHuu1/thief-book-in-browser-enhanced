@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   2.4.0
+// @version                   2.5.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -95,6 +95,10 @@
             '  padding-left: 5px; padding-right: 5px;' +
             '  border-radius: 3px;' +
             '  white-space: pre;' +
+            '  width: var(--thief-book-line-width, auto);' +
+            '  box-sizing: border-box;' +
+            '  overflow: hidden;' +
+            '  text-overflow: clip;' +
             '  transition: opacity 0.2s;' +
             '}' +
             '.thief-book-mouse-area {' +
@@ -363,9 +367,8 @@
             '      <span id="thief-book-jumpMode" class="tb-chap-btn" title="切换按百分比或按章节">按百分比</span>\n' +
             '      <span id="thief-book-jumpConfirm" class="tb-jump-confirm">跳转</span>\n' +
             '    </div>\n' +
-            '    <div id="thief-book-jumpTotal" class="tb-jump-total"></div>\n' +
             '    <div class="tb-row">\n' +
-            '      <span class="tb-label">每行字数</span>\n' +
+            '      <span class="tb-label">行宽</span>\n' +
             '      <input id="thief-book-lineLengthSlider" class="tb-slider" type="range" min="5" max="150" value="' + lineLength + '">\n' +
             '      <span id="thief-book-lineLengthText" class="tb-val">' + lineLength + '</span>\n' +
             '    </div>\n' +
@@ -500,6 +503,13 @@
         let settingsHoverTimer = null;
         let leftCornerEl = $('thief-book-leftCorner');
         let settingsEl = $('thief-book-settings');
+        // 面板与触发区随显示行数抬高，始终位于阅读行上方，避免遮挡正文
+        function syncPanelOffset() {
+            let base = maxLines * 20 + 12; // 阅读行高度 + 间距
+            settingsEl.style.bottom = base + 'px';
+            leftCornerEl.style.height = (base + 12) + 'px';
+        }
+        syncPanelOffset();
         function openSettings() {
             settingsEl.classList.add('tb-settings-open');
             if (settingsHoverTimer) { clearTimeout(settingsHoverTimer); settingsHoverTimer = null; }
@@ -653,6 +663,7 @@
         $('thief-book-lineLengthSlider').addEventListener('input', function(){
             lineLength = parseInt(this.value);
             $('thief-book-lineLengthText').innerText = lineLength;
+            applyLineWidth();
             GM_setValue("thief-book-linelength", lineLength);
             if (bookmode) {
                 saveShelfField('lineLength', lineLength);
@@ -678,10 +689,16 @@
             maxLines = n;
             GM_setValue("thief-book-max-lines", maxLines);
             highlightLineCount();
+            syncPanelOffset();
             printLine();
         });
         highlightLineCount();
 
+        // 固定行宽：按行宽 + 进度前缀预留宽度设置阅读行固定宽度（em 随字号自动缩放）
+        function applyLineWidth() {
+            document.documentElement.style.setProperty("--thief-book-line-width", (lineLength + 6) + "em");
+        }
+        applyLineWidth();
         function applyOpacity(val) {
             $('thief-book-lineBox').style.opacity = val;
         }
@@ -1838,19 +1855,6 @@
             let idx = currentChapterIndex();
             nameEl.textContent = items[idx] ? items[idx].title : '--';
             nameEl.title = '当前章节：' + nameEl.textContent;
-            updateJumpTotal();
-        }
-        function updateJumpTotal() {
-            let totalEl = $('thief-book-jumpTotal');
-            if (!totalEl) return;
-            if (jumpByChapter) {
-                let items = parseToc();
-                let idx = currentChapterIndex();
-                totalEl.style.display = items.length ? 'block' : 'none';
-                totalEl.textContent = items.length ? ('共 ' + items.length + ' 章 · 当前第 ' + (idx + 1) + ' 章') : '未识别到章节';
-            } else {
-                totalEl.style.display = 'none';
-            }
         }
         function gotoChapter(delta) {
             let items = parseToc();
@@ -1867,7 +1871,6 @@
             this.textContent = jumpByChapter ? '按章节' : '按百分比';
             $('thief-book-jumpUnit').textContent = jumpByChapter ? '章' : '%';
             $('thief-book-jumpInput').placeholder = jumpByChapter ? '章号' : '数值';
-            updateJumpTotal();
         });
         $('thief-book-jumpConfirm').addEventListener('click', function(e){
             e.stopPropagation();
