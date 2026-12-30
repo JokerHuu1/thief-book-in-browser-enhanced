@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   2.8.0
+// @version                   2.9.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -61,10 +61,22 @@
         // 文字底色
         let textBgEnabled = !!GM_getValue("thief-book-textbg-enabled", true);
         let textBgColor = GM_getValue("thief-book-textbg-color", "#e6e6e6");
+        // 阅读行位置（左下/右下/左上/右上）与距边距离
+        let linePos = GM_getValue("thief-book-line-pos", "bl");
+        if (!['bl','br','tl','tr'].includes(linePos)) linePos = 'bl';
+        let lineMargin = parseInt(GM_getValue("thief-book-line-margin", 2));
+        if (isNaN(lineMargin)) lineMargin = 2;
+        // 失焦自动暂停（切标签/窗口时暂停自动翻页与朗读）
+        let pauseOnBlur = GM_getValue("thief-book-pause-on-blur", true);
+        pauseOnBlur = (pauseOnBlur === undefined || pauseOnBlur === null) ? true : !!pauseOnBlur;
+        // 正文智能清理（合并折断段落、跳过空行/乱码行）
+        let smartClean = GM_getValue("thief-book-smart-clean", true);
+        smartClean = (smartClean === undefined || smartClean === null) ? true : !!smartClean;
         // 书架：{ [bookName]: { md5, size, large, progress, coder, lineLength, lastRead } }
         // 全文单独存 GM 键 "thief-book-content#<书名>"，与进度元数据分离，避免翻页时反复写入大文本
         // 混合模式：≤30MB 存全文可秒开；>30MB 只存 MD5 指纹+进度，打开时选文件校验续读
-        const FULL_TEXT_LIMIT = 30 * 1024 * 1024; // 30MB
+        const FULL_TEXT_LIMIT = 30 * 1024 * 1024; // 30MB 全文缓存阈值
+        const RAW_BUFFER_LIMIT = 15 * 1024 * 1024; // 15MB 原始字节缓存阈值（供强制切换编码，更保守避免占用翻倍超限）
         let shelf = GM_getValue("thief-book-shelf", {});
         let pendingBookName = ""; // 从书架点击大书后，等待用户重选文件匹配
         let pendingForceCoder = ""; // 强制切换编码时，等待用户重选文件后按此编码解码
@@ -301,10 +313,21 @@
             '.tb-seg { display:inline-flex; flex:0 0 auto; background:#eef1f5; border:1px solid #e2e6ec; border-radius:6px; padding:2px; gap:2px; }' +
             '.tb-seg-btn { padding:2px 7px; font-size:10px; color:#6b7280; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
             '.tb-seg-btn.active { background:#fff; color:#1677d2; font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,0.08); }' +
+            '.tb-seg-pos { flex: 1; }' +
+            '.tb-seg-pos .tb-seg-btn { flex: 1; padding: 2px 0; }' +
             '.tb-jump-input { width:50px; height:22px; border:1px solid #dfe4eb; border-radius:5px; padding:0 5px; font-size:11px; box-sizing:border-box; }' +
             '.tb-jump-unit { font-size:10px; color:#888; }' +
             '.tb-jump-confirm { padding:3px 10px; font-size:11px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
             '.tb-jump-confirm:hover { background:#1f7fe0; }' +
+            '#thief-book-div .tb-toc-search { display:flex; align-items:center; gap:6px; padding:6px 8px; position:sticky; top:0; z-index:1; background:#f8fafc; border-bottom:1px solid #e9edf2; }' +
+            '#thief-book-div .tb-toc-search input { flex:1; height:24px; border:1px solid #dfe4eb; border-radius:5px; padding:0 7px; font-size:11px; box-sizing:border-box; outline:none; }' +
+            '#thief-book-div .tb-toc-search input:focus { border-color:#409eff; }' +
+            '#thief-book-div .tb-toc-search .tb-toc-count { font-size:10px; color:#94a3b8; white-space:nowrap; }' +
+            '#thief-book-div .tb-toc-vol { display:flex; align-items:center; gap:5px; padding:6px 10px; background:#f1f5f9; font-weight:700; font-size:11px; color:#334155; cursor:pointer; border-bottom:1px solid #e6ebf1; }' +
+            '#thief-book-div .tb-toc-vol .tb-vol-arrow { font-size:10px; color:#94a3b8; transition:transform 0.15s; }' +
+            '#thief-book-div .tb-toc-vol.collapsed .tb-vol-arrow { transform:rotate(-90deg); }' +
+            '#thief-book-div .tb-toc-item.cur { background:#e6f2ff !important; color:#1677d2; font-weight:600; border-left:3px solid #409eff; }' +
+            '#thief-book-div .tb-toc-hidden { display:none !important; }' +
             '.tb-help-line { padding:6px 2px; font-size:11px; color:#444; line-height:1.7; border-bottom:1px dashed #e8e8e8; }' +
             '.tb-help-k { display:inline-block; padding:1px 5px; background:#eef2f7; border:1px solid #d8dee8; border-radius:3px; font-size:10px; color:#333; }' +
             '#thief-book-searchbox {' +
@@ -411,6 +434,33 @@
             '        <span class="tb-lc-btn" data-lines="2">2 行</span>\n' +
             '        <span class="tb-lc-btn" data-lines="3">3 行</span>\n' +
             '      </div>\n' +
+            '    </div>\n' +
+            '    <div class="tb-row">\n' +
+            '      <span class="tb-label">阅读位置</span>\n' +
+            '      <span id="thief-book-linePosSeg" class="tb-seg tb-seg-pos">\n' +
+            '        <span class="tb-seg-btn' + (linePos==='bl'?' active':'') + '" data-pos="bl" title="左下角">左下</span>\n' +
+            '        <span class="tb-seg-btn' + (linePos==='br'?' active':'') + '" data-pos="br" title="右下角">右下</span>\n' +
+            '        <span class="tb-seg-btn' + (linePos==='tl'?' active':'') + '" data-pos="tl" title="左上角">左上</span>\n' +
+            '        <span class="tb-seg-btn' + (linePos==='tr'?' active':'') + '" data-pos="tr" title="右上角">右上</span>\n' +
+            '      </span>\n' +
+            '    </div>\n' +
+            '    <div class="tb-row">\n' +
+            '      <span class="tb-label">距边</span>\n' +
+            '      <input id="thief-book-lineMarginSlider" class="tb-slider" type="range" min="0" max="24" step="2" value="' + lineMargin + '">\n' +
+            '      <span id="thief-book-lineMarginText" class="tb-val">' + lineMargin + 'px</span>\n' +
+            '      <label class="tb-switch" title="切到其他标签页或窗口时自动暂停翻页与朗读" style="margin-left:6px">\n' +
+            '        <input type="checkbox" id="thief-book-pauseBlurToggle"' + (pauseOnBlur ? ' checked' : '') + '>\n' +
+            '        <span class="tb-switch-track"></span>\n' +
+            '      </label>\n' +
+            '      <span class="tb-label" style="width:auto;flex:0 0 auto;text-align:left">失焦暂停</span>\n' +
+            '    </div>\n' +
+            '    <div class="tb-row">\n' +
+            '      <span class="tb-label">智能清理</span>\n' +
+            '      <label class="tb-switch" title="合并折断段落、跳过空行与乱码行">\n' +
+            '        <input type="checkbox" id="thief-book-smartCleanToggle"' + (smartClean ? ' checked' : '') + '>\n' +
+            '        <span class="tb-switch-track"></span>\n' +
+            '      </label>\n' +
+            '      <span class="tb-label" style="width:auto;flex:0 0 auto;text-align:left;font-size:10px">合并断行 · 跳过空行/乱码</span>\n' +
             '    </div>\n' +
             '    <div class="tb-section-title">外观</div>\n' +
             '    <div class="tb-row">\n' +
@@ -726,6 +776,42 @@
         });
         highlightLineCount();
 
+        // 阅读位置分段控件
+        $('thief-book-linePosSeg').addEventListener('click', function(e){
+            let btn = e.target.closest ? e.target.closest('.tb-seg-btn') : null;
+            if (!btn) return;
+            e.stopPropagation();
+            linePos = btn.getAttribute('data-pos');
+            if (!['bl','br','tl','tr'].includes(linePos)) return;
+            GM_setValue("thief-book-line-pos", linePos);
+            for (let i = 0; i < this.children.length; i++) {
+                this.children[i].classList.toggle('active', this.children[i].getAttribute('data-pos') === linePos);
+            }
+            applyLinePos();
+        });
+        // 距边距离滑块
+        $('thief-book-lineMarginSlider').addEventListener('input', function(){
+            lineMargin = parseInt(this.value);
+            $('thief-book-lineMarginText').innerText = lineMargin + 'px';
+            GM_setValue("thief-book-line-margin", lineMargin);
+            paintSlider(this);
+            applyLinePos();
+        });
+        // 失焦暂停开关
+        $('thief-book-pauseBlurToggle').addEventListener('change', function(){
+            pauseOnBlur = this.checked;
+            GM_setValue("thief-book-pause-on-blur", pauseOnBlur);
+        });
+        // 智能清理开关
+        $('thief-book-smartCleanToggle').addEventListener('change', function(){
+            smartClean = this.checked;
+            GM_setValue("thief-book-smart-clean", smartClean);
+            if (bookmode) {
+                let anchor = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : undefined;
+                parseText(true, anchor);
+            }
+        });
+
         // 固定行宽：按行宽 + 进度前缀预留宽度设置阅读行固定宽度（em 随字号自动缩放）
         function applyLineWidth() {
             document.documentElement.style.setProperty("--thief-book-line-width", (lineLength + 6) + "em");
@@ -745,6 +831,18 @@
             if (e.target && e.target.classList && e.target.classList.contains('tb-slider')) paintSlider(e.target);
         });
         paintAllSliders();
+        // 阅读行位置：左下/右下/左上/右上 + 距边距离
+        function applyLinePos() {
+            let box = $('thief-book-lineBox');
+            let m = lineMargin + 'px';
+            let horiz = (linePos === 'br' || linePos === 'tr');
+            let vert = (linePos === 'tl' || linePos === 'tr');
+            box.style.left = horiz ? 'auto' : m;
+            box.style.right = horiz ? m : 'auto';
+            box.style.top = vert ? m : 'auto';
+            box.style.bottom = vert ? 'auto' : '0px';
+        }
+        applyLinePos();
         function applyOpacity(val) {
             $('thief-book-lineBox').style.opacity = val;
         }
@@ -1111,14 +1209,25 @@
         function curCharOffset() {
             return (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : 0;
         }
+        // 书签上下文：当前章节名 + 所在行前后文字预览
+        function buildBookmarkInfo() {
+            let chItems = parseToc();
+            let chIdx = currentChapterIndex();
+            let chap = chItems[chIdx] ? chItems[chIdx].title : '';
+            let line = (lines[pointer] || '').trim().replace(/^[\u3000 \t]+/, '');
+            let preview = line.substring(0, 24) + (line.length > 24 ? '…' : '');
+            let pct = lines.length > 1 ? Math.round(pointer / (lines.length - 1) * 100) : 0;
+            return { chap: chap, text: preview || 'Empty', pct: pct };
+        }
         function addBookmark() {
             if(!bookmode || !currentBookName) { alert("请先打开一本书"); return; }
             let bms = allBookmarks[currentBookName] || [];
-            let preview = lines[pointer] ? lines[pointer].substring(0, 20) : "Empty";
-            bms.push({ pos: pointer, char: curCharOffset(), text: preview + "...", time: new Date().toLocaleTimeString() });
+            let info = buildBookmarkInfo();
+            bms.push({ pos: pointer, char: curCharOffset(), chap: info.chap,
+                       text: info.text, pct: info.pct, time: new Date().toLocaleTimeString() });
             allBookmarks[currentBookName] = bms;
             GM_setValue("thief-book-manual-bookmarks", allBookmarks);
-            alert("书签已添加: " + preview);
+            alert("书签已添加: " + (info.chap ? info.chap + ' · ' : '') + info.text);
         }
         function removeBookmark(index) {
             if(!bookmode) return;
@@ -1130,6 +1239,30 @@
                 if (currentSubpage === 'bookmark') renderBookmarks($('thief-book-subbody'));
             }
         }
+        function exportBookmarks() {
+            let linesOut = [];
+            Object.keys(allBookmarks).forEach(function(name){
+                let bms = allBookmarks[name];
+                if (!bms || !bms.length) return;
+                linesOut.push('《' + name + '》');
+                bms.forEach(function(bm, i){
+                    linesOut.push('  ' + (i + 1) + '. ' + (bm.chap ? '[' + bm.chap + '] ' : '') +
+                        (typeof bm.pct === 'number' ? bm.pct + '% · ' : '') + bm.text + '  (' + (bm.time || '') + ')');
+                });
+                linesOut.push('');
+            });
+            if (!linesOut.length) { alert('暂无书签可导出'); return; }
+            try {
+                let blob = new Blob([linesOut.join('\n')], { type: 'text/plain;charset=utf-8' });
+                let a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = '摸鱼阅读器-书签.txt';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+            } catch(e) { alert('导出失败：' + e.message); }
+        }
         function renderBookmarks(panel) {
             panel.innerHTML = '';
             let bms = allBookmarks[currentBookName];
@@ -1137,16 +1270,27 @@
                 panel.innerHTML = '<div class="tb-empty">暂无书签<br>右键点击「书签」按钮或按 Alt+B 添加</div>';
                 return;
             }
+            // 顶部导出栏
+            let bar = document.createElement('div');
+            bar.className = 'tb-toc-search';
+            bar.innerHTML = '<span style="flex:1;font-size:11px;color:#64748b">共 ' + bms.length + ' 个书签</span>' +
+                '<span id="thief-book-exportBm" class="tb-chap-btn" title="导出全部书签为 txt">⬇ 导出</span>';
+            panel.appendChild(bar);
+            bar.querySelector('#thief-book-exportBm').addEventListener('click', function(e){
+                e.stopPropagation(); exportBookmarks();
+            });
             bms.forEach((bm, index) => {
                 let div = document.createElement('div');
                 div.className = 'tb-item';
+                let sub = (bm.chap ? bm.chap + ' · ' : '') + (typeof bm.pct === 'number' ? bm.pct + '% · ' : '') + '[' + (bm.time || '') + ']';
                 div.innerHTML =
                     '<div class="tb-item-main">' +
                     '  <div class="tb-item-name"></div>' +
-                    '  <div class="tb-item-sub">[' + bm.time + ']</div>' +
+                    '  <div class="tb-item-sub"></div>' +
                     '</div>' +
                     '<span class="tb-item-del" title="删除书签">×</span>';
                 div.querySelector('.tb-item-name').textContent = bm.text;
+                div.querySelector('.tb-item-sub').textContent = sub;
                 div.addEventListener('click', function(e){
                     if(e.target.classList.contains('tb-item-del')) {
                         removeBookmark(index);
@@ -1165,11 +1309,12 @@
         function addBookmarkSilent() {
             if(!bookmode || !currentBookName) return;
             let bms = allBookmarks[currentBookName] || [];
-            let preview = lines[pointer] ? lines[pointer].trim().substring(0, 20) : "Empty";
-            bms.push({ pos: pointer, char: curCharOffset(), text: preview + "...", time: new Date().toLocaleTimeString() });
+            let info = buildBookmarkInfo();
+            bms.push({ pos: pointer, char: curCharOffset(), chap: info.chap,
+                       text: info.text, pct: info.pct, time: new Date().toLocaleTimeString() });
             allBookmarks[currentBookName] = bms;
             GM_setValue("thief-book-manual-bookmarks", allBookmarks);
-            alert("🔖 书签已添加: " + preview);
+            alert("🔖 书签已添加: " + (info.chap ? info.chap + ' · ' : '') + info.text);
         }
 
         // ---------- 自动解析目录 ----------
@@ -1234,6 +1379,7 @@
             return items;
         }
         function toggleTocPanel() { openSubpage('toc'); }
+        const VOL_RE = /^\s*第[零〇一二三四五六七八九十百千万两0-9]+[卷部篇集]/;
         function renderToc(panel) {
             let items = parseToc();
             panel.innerHTML = '';
@@ -1245,19 +1391,80 @@
                 panel.innerHTML = '<div class="tb-empty">未识别到章节标题<br>支持「第X章/回/节」「序章」「Chapter N」等格式<br>EPUB 会自动读取自带目录</div>';
                 return;
             }
-            items.forEach(function(it){
+            // 搜索栏
+            let bar = document.createElement('div');
+            bar.className = 'tb-toc-search';
+            bar.innerHTML = '<input type="text" placeholder="搜索章节标题…">' +
+                '<span class="tb-toc-count">共 ' + items.length + ' 章</span>';
+            panel.appendChild(bar);
+            let input = bar.querySelector('input');
+            let countEl = bar.querySelector('.tb-toc-count');
+
+            // 当前章索引（用于高亮与自动定位）
+            let curIdx = currentChapterIndex();
+            let curTitle = items[curIdx] ? items[curIdx].title : '';
+            let curEl = null, firstMatchEl = null;
+            let collapsedVols = new Set();
+            let built = []; // [{ el, volEl, title, isVol }]
+
+            function applyFilter() {
+                let q = input.value.trim().toLowerCase();
+                let shown = 0;
+                // 搜索时忽略折叠、卷头仅在其下有命中时显示
+                let volHasHit = {};
+                built.forEach(function(b){
+                    if (!b.isVol && b.volTitle && b.title.toLowerCase().includes(q)) volHasHit[b.volTitle] = true;
+                });
+                built.forEach(function(b){
+                    let vis;
+                    if (b.isVol) {
+                        vis = q ? !!volHasHit[b.title] : !collapsedVols.has(b.title);
+                    } else {
+                        let hit = !q || b.title.toLowerCase().includes(q);
+                        vis = hit && (q ? true : !collapsedVols.has(b.volTitle));
+                    }
+                    b.el.classList.toggle('tb-toc-hidden', !vis);
+                    if (vis && !b.isVol) { shown++; if (!firstMatchEl) firstMatchEl = b.el; }
+                });
+                countEl.textContent = (q ? '匹配 ' + shown + ' 章' : '共 ' + items.length + ' 章');
+            }
+
+            let curVol = '';
+            items.forEach(function(it, idx){
+                if (VOL_RE.test(it.title)) {
+                    curVol = it.title;
+                    let vol = document.createElement('div');
+                    vol.className = 'tb-toc-vol' + (collapsedVols.has(it.title) ? ' collapsed' : '');
+                    vol.innerHTML = '<span class="tb-vol-arrow">▼</span><span class="tb-vol-name"></span>';
+                    vol.querySelector('.tb-vol-name').textContent = it.title;
+                    vol.addEventListener('click', function(){
+                        if (collapsedVols.has(it.title)) collapsedVols.delete(it.title);
+                        else collapsedVols.add(it.title);
+                        vol.classList.toggle('collapsed', collapsedVols.has(it.title));
+                        applyFilter();
+                    });
+                    panel.appendChild(vol);
+                    built.push({ el: vol, title: it.title, isVol: true });
+                }
                 let div = document.createElement('div');
-                div.className = 'tb-item';
+                div.className = 'tb-item' + (it.title === curTitle ? ' tb-toc-item cur' : '');
                 div.title = '跳转到：' + it.title;
                 div.innerHTML = '<div class="tb-item-main"><div class="tb-item-name"></div></div>';
                 div.querySelector('.tb-item-name').textContent = it.title;
-                if (it.pos === pointer) div.style.background = '#e6f2ff';
+                if (it.title === curTitle && !curEl) curEl = div;
                 div.addEventListener('click', function(){
                     gotoLine(it.pos);
                     closeSubpage();
                 });
                 panel.appendChild(div);
+                built.push({ el: div, title: it.title, volTitle: curVol, isVol: false });
             });
+            input.addEventListener('input', function(){ firstMatchEl = null; applyFilter(); });
+            // 自动定位到当前章节
+            let target = curEl || firstMatchEl;
+            if (target && target.scrollIntoView) {
+                try { target.scrollIntoView({ block: 'center' }); } catch(e) {}
+            }
         }
         // ---------- 使用说明（二级页面） ----------
         function renderHelp(panel) {
@@ -1271,7 +1478,10 @@
                 ['打开设置面板', '鼠标停在左下角文字 1.2 秒或点击'],
                 ['关闭二级页面 / 弹窗', 'Esc 或点「‹ 返回」'],
                 ['上一章 / 下一章', '阅读区「◀ / ▶」按钮'],
-                ['按百分比 / 页码跳转', '输入数值后点「跳转」确认']
+                ['按百分比 / 章节跳转', '选模式、输入数值后点「跳转」确认'],
+                ['目录搜索 / 折叠卷', '目录页顶部搜索框，点卷标题折叠'],
+                ['导出书签', '书签页点「⬇ 导出」'],
+                ['失焦自动暂停', '切标签/窗口暂停翻页与朗读（可关）']
             ];
             let html = '<div class="tb-help-line" style="font-weight:600;color:#222">📖 摸鱼阅读器 · 使用说明</div>' +
                 '<div class="tb-help-line">打开任意网页后，点击「📂 选择文件」加载 .txt / .epub 小说，正文会以单行形式隐蔽显示在页面底部。</div>' +
@@ -1550,8 +1760,8 @@
                 parseText(keepProgress);
                 let isLarge = file.size > FULL_TEXT_LIMIT;
                 addToShelf(text, { md5: md5, size: file.size, large: isLarge, toc: null });
-                // 缓存原始字节，供书架秒开后强制切换编码（仅已缓存全文的书，避免超限）
-                if (!isLarge && bookHasFull(currentBookName)) setBookRaw(currentBookName, currentFileBuffer);
+                // 缓存原始字节，供书架秒开后强制切换编码（仅 ≤15MB 且已缓存全文的书，避免占用翻倍超限）
+                if (!isLarge && file.size <= RAW_BUFFER_LIMIT && bookHasFull(currentBookName)) setBookRaw(currentBookName, currentFileBuffer);
             };
             fr.readAsArrayBuffer(file);
         }
@@ -1758,10 +1968,34 @@
             return 'data:' + (mime || 'image/jpeg') + ';base64,' + btoa(bin);
         }
 
+        // 正文智能清理：跳过空白/乱码行，合并被硬换行折断的同一段落
+        function cleanRawText(raw) {
+            raw = raw.replace(/\r/g, '');
+            let paras = raw.split('\n');
+            let out = [];
+            const HEAD = /^\s*(第[零〇一二三四五六七八九十百千万两0-9]+[章节回卷集部篇]|序章|楔子|前言|引子|自序|序言|后记|尾声|终章|番外|附录|外传|Chapter|CHAPTER|Part|PART)/;
+            const END_PUNCT = /[。！？!?…"'”’』」）】]$/;
+            for (let i = 0; i < paras.length; i++) {
+                let p = paras[i].replace(/^[\u3000 \t]+|[\u3000 \t]+$/g, '');
+                if (!p) continue; // 跳过空行
+                // 乱码行：替换符(U+FFFD)或控制字符占比过高则跳过
+                let bad = (p.match(/[\uFFFD\x00-\x08\x0B\x0C\x0E-\x1F]/g) || []).length;
+                if (bad / p.length > 0.3) continue;
+                let prev = out[out.length - 1];
+                if (prev && !END_PUNCT.test(prev) && !HEAD.test(p) && !HEAD.test(prev)) {
+                    // 上一段未以句末标点结尾，且本行不是章节标题 → 属于被折断的同一段
+                    let join = (/[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(p)) ? ' ' : '';
+                    out[out.length - 1] = prev + join + p;
+                } else {
+                    out.push(p);
+                }
+            }
+            return out.join('\n');
+        }
         function parseText(keepProgress, anchorChar) {
             tocCache = null;
             if (speaking) stopSpeak();
-            let parsed = parseLines(text);
+            let parsed = parseLines(smartClean ? cleanRawText(text) : text);
             lines = parsed.lines;
             lineStarts = parsed.starts;
             cleanText = parsed.clean;
@@ -1885,13 +2119,26 @@
             }
         }
 
+        // 进度保存节流：内存中实时更新，写盘按 1.5s 节流，页面隐藏/关闭时强制落盘
+        let progressSaveTimer = null;
+        function flushProgress() {
+            if (progressSaveTimer) { clearTimeout(progressSaveTimer); progressSaveTimer = null; }
+            try {
+                GM_setValue("thief-book-progress", progress);
+                if (bookmode && currentBookName && shelf[currentBookName]) {
+                    shelf[currentBookName].progress = progress;
+                    shelf[currentBookName].lastRead = Date.now();
+                    persistShelf();
+                }
+            } catch(e) {}
+        }
         function saveProgress(){
             if(!bookmode || lines.length <= 1) return;
             let iProgress = pointer / (lines.length - 1);
             if(iProgress >= 0 && iProgress <= 1) {
                 progress = iProgress;
-                GM_setValue("thief-book-progress", iProgress);
-                saveShelfField('progress', iProgress);
+                if (shelf[currentBookName]) shelf[currentBookName].progress = iProgress; // 内存实时同步
+                if (!progressSaveTimer) progressSaveTimer = setTimeout(flushProgress, 1500);
             }
         }
 
@@ -2011,5 +2258,29 @@
                 $('thief-book-selectFile').click();
             }
         }
+
+        // ---------- 失焦自动暂停 + 进度落盘兜底 ----------
+        let pausedByBlur = false; // 记录失焦前是否处于翻页/朗读中，回到页面时恢复
+        function onLostFocus() {
+            flushProgress(); // 进度立即落盘
+            if (!pauseOnBlur) return;
+            if (timer || speaking) {
+                pausedByBlur = true;
+                if (timer) clearTimer();
+                if (speaking) stopSpeak();
+            }
+        }
+        function onGainFocus() {
+            if (!pausedByBlur) return;
+            pausedByBlur = false;
+            if (hide) return;
+            startTimer(); // 失焦前在翻页或朗读，回来统一以自动翻页恢复（避免突然出声）
+        }
+        document.addEventListener('visibilitychange', function(){
+            if (document.hidden) onLostFocus(); else onGainFocus();
+        });
+        window.addEventListener('blur', onLostFocus);
+        window.addEventListener('focus', onGainFocus);
+        window.addEventListener('beforeunload', flushProgress);
     })();
 })();
