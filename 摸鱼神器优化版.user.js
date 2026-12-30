@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.0.0
+// @version                   3.1.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -61,11 +61,10 @@
         // 文字底色
         let textBgEnabled = !!GM_getValue("thief-book-textbg-enabled", true);
         let textBgColor = GM_getValue("thief-book-textbg-color", "#e6e6e6");
-        // 阅读行位置（左下/右下/左上/右上）与距边距离
+        // 阅读行位置（左下/右下/左上/右上），距边固定 2px
         let linePos = GM_getValue("thief-book-line-pos", "bl");
         if (!['bl','br','tl','tr'].includes(linePos)) linePos = 'bl';
-        let lineMargin = parseInt(GM_getValue("thief-book-line-margin", 2));
-        if (isNaN(lineMargin)) lineMargin = 2;
+        const lineMargin = 2;
         // 失焦自动暂停（切标签/窗口时暂停自动翻页与朗读）
         let pauseOnBlur = GM_getValue("thief-book-pause-on-blur", true);
         pauseOnBlur = (pauseOnBlur === undefined || pauseOnBlur === null) ? true : !!pauseOnBlur;
@@ -115,7 +114,7 @@
             '  transition: opacity 0.2s;' +
             '}' +
             '.thief-book-mouse-area {' +
-            '  position: fixed; left: 0; bottom: 0; z-index: 99999; height: 40px; width: 320px;' +
+            '  position: fixed; left: 0; bottom: 0; z-index: 99999; height: 40px; width: 380px;' +
             '}' +
             '.thief-book-settings-area.tb-settings-open {' +
             '  opacity: 1 !important; pointer-events: auto !important;' +
@@ -123,7 +122,7 @@
             '.thief-book-settings-area {' +
             '  position: fixed; left: 10px; bottom: 30px;' +
             '  max-height: calc(100vh - 80px); overflow-y: auto;' +
-            '  width: 340px; box-sizing: border-box;' +
+            '  width: 380px; box-sizing: border-box;' +
             '  transition: 0.25s;' +
             '  background: rgba(252,252,253,0.98);' +
             '  padding: 8px 12px 10px;' +
@@ -132,45 +131,45 @@
             '  opacity: 0; pointer-events: none;' +
             '  border: 1px solid #e2e5ea;' +
             '  font-family: -apple-system, "Microsoft YaHei", Arial, sans-serif;' +
-            '  font-size: 12px; color: #333;' +
+            '  font-size: 14px; color: #333;' +
             '  user-select: none;' +
             '}' +
             '.tb-header {' +
             '  display: flex; align-items: center; justify-content: space-between;' +
-            '  padding-bottom: 6px; margin-bottom: 5px; border-bottom: 1px solid #edf0f3;' +
+            '  padding-bottom: 7px; margin-bottom: 6px; border-bottom: 1px solid #edf0f3;' +
             '}' +
-            '.tb-title { font-size: 13px; font-weight: 700; color: #1f2937; letter-spacing: 0.3px; }' +
+            '.tb-title { font-size: 16px; font-weight: 700; color: #1f2937; letter-spacing: 0.3px; }' +
             '.tb-bookname-bar {' +
-            '  font-size: 11px; font-weight: 600; color: #2b6cb0; background: linear-gradient(90deg,#eaf3ff,#f4f8ff);' +
-            '  border-left: 3px solid #409eff; border-radius: 4px; padding: 4px 9px; margin-bottom: 6px;' +
+            '  font-size: 13px; font-weight: 600; color: #2b6cb0; background: linear-gradient(90deg,#eaf3ff,#f4f8ff);' +
+            '  border-left: 3px solid #409eff; border-radius: 4px; padding: 6px 10px; margin-bottom: 7px;' +
             '  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' +
             '}' +
             '.tb-header-right { display: flex; align-items: center; gap: 6px; }' +
             '.tb-coder-tag {' +
-            '  font-size: 10px; font-weight: 600; color: #4b5563; background: #eef1f5; padding: 2px 7px; border-radius: 10px;' +
+            '  font-size: 12px; font-weight: 600; color: #4b5563; background: #eef1f5; padding: 3px 9px; border-radius: 10px;' +
             '  cursor: pointer; transition: 0.15s;' +
             '}' +
             '.tb-coder-tag:hover { background: #409eff; color: #fff; }' +
             '.tb-row {' +
-            '  display: flex; align-items: center; gap: 8px;' +
-            '  min-height: 23px; padding: 1px 0;' +
+            '  display: flex; align-items: center; gap: 9px;' +
+            '  min-height: 30px; padding: 2px 0;' +
             '}' +
             '.tb-label {' +
-            '  width: 62px; flex: 0 0 62px; font-size: 11px; color: #777; text-align: right;' +
+            '  width: 68px; flex: 0 0 68px; font-size: 13px; color: #6b7280; text-align: right;' +
             '}' +
             '#thief-book-div .tb-main-body { position: relative !important; }' +
-            '.tb-progress-info { flex: 1; font-size: 11px; color: #555; font-variant-numeric: tabular-nums; }' +
-            '.tb-line-count { display: flex; gap: 4px; flex: 1; }' +
+            '.tb-progress-info { flex: 1; font-size: 13px; color: #555; font-variant-numeric: tabular-nums; }' +
+            '.tb-line-count { display: flex; gap: 5px; flex: 1; }' +
             '.tb-lc-btn {' +
-            '  flex: 1; text-align: center; padding: 3px 0; font-size: 11px;' +
+            '  flex: 1; text-align: center; padding: 5px 0; font-size: 13px;' +
             '  border: 1px solid #dfe4eb; border-radius: 5px; background: #fff; cursor: pointer; transition: 0.15s;' +
             '}' +
             '.tb-lc-btn:hover { background: #f0f6ff; border-color: #409eff; }' +
             '.tb-lc-btn.active { background: #409eff; border-color: #409eff; color: #fff; font-weight: 600; }' +
-            '.tb-switch-desc { font-size: 10px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }' +
-            '.tb-jump-total { font-size: 10px; color: #888; text-align: right; margin-top: 2px; }' +
+            '.tb-switch-desc { font-size: 12px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }' +
+            '.tb-jump-total { font-size: 11px; color: #888; text-align: right; margin-top: 2px; }' +
             '.tb-val {' +
-            '  min-width: 36px; text-align: right; font-size: 11px; color: #374151; font-weight: 600;' +
+            '  min-width: 40px; text-align: right; font-size: 13px; color: #374151; font-weight: 600;' +
             '  font-variant-numeric: tabular-nums;' +
             '}' +
             '#thief-book-div .tb-slider {' +
@@ -196,45 +195,45 @@
             '  background: #409eff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(46,142,240,0.45);' +
             '}' +
             '.tb-select {' +
-            '  flex: 1; height: 23px; font-size: 11px; border: 1px solid #e0e4ea;' +
-            '  border-radius: 5px; background: #fff; color: #333; padding: 0 5px; cursor: pointer;' +
+            '  flex: 1; height: 28px; font-size: 13px; border: 1px solid #e0e4ea;' +
+            '  border-radius: 5px; background: #fff; color: #333; padding: 0 6px; cursor: pointer;' +
             '}' +
             '.tb-color {' +
-            '  width: 26px; height: 21px; border: 1px solid #d5dae2; border-radius: 5px;' +
+            '  width: 30px; height: 25px; border: 1px solid #d5dae2; border-radius: 5px;' +
             '  padding: 0; cursor: pointer; background: none; flex: 0 0 auto;' +
             '}' +
-            '.tb-switch { position: relative; width: 34px; height: 19px; flex: 0 0 34px; cursor: pointer; }' +
+            '.tb-switch { position: relative; width: 40px; height: 22px; flex: 0 0 40px; cursor: pointer; }' +
             '.tb-switch input { opacity: 0; width: 0; height: 0; }' +
             '.tb-switch-track {' +
-            '  position: absolute; inset: 0; background: #ccc; border-radius: 19px; transition: 0.2s;' +
+            '  position: absolute; inset: 0; background: #ccc; border-radius: 22px; transition: 0.2s;' +
             '}' +
             '.tb-switch-track:before {' +
-            '  content: ""; position: absolute; width: 15px; height: 15px; left: 2px; top: 2px;' +
+            '  content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px;' +
             '  background: #fff; border-radius: 50%; transition: 0.2s; box-shadow: 0 1px 2px rgba(0,0,0,0.2);' +
             '}' +
             '.tb-switch input:checked + .tb-switch-track { background: #409eff; }' +
-            '.tb-switch input:checked + .tb-switch-track:before { transform: translateX(15px); }' +
+            '.tb-switch input:checked + .tb-switch-track:before { transform: translateX(18px); }' +
             '.tb-btn {' +
-            '  display: inline-flex; align-items: center; justify-content: center; gap: 4px;' +
-            '  padding: 3px 9px; font-size: 11px; border: 1px solid #dfe4eb; border-radius: 6px;' +
+            '  display: inline-flex; align-items: center; justify-content: center; gap: 5px;' +
+            '  padding: 5px 12px; font-size: 13px; border: 1px solid #dfe4eb; border-radius: 6px;' +
             '  background: #fff; cursor: pointer; color: #374151; transition: 0.15s;' +
             '}' +
             '.tb-btn:hover { background: #f0f6ff; border-color: #409eff; color: #1677d2; }' +
             '.tb-btn-primary { background: linear-gradient(180deg,#4ba3ff,#2e8ef0); border-color: #2e8ef0; color: #fff; box-shadow: 0 1px 3px rgba(46,142,240,0.3); }' +
             '.tb-btn-primary:hover { background: linear-gradient(180deg,#3d96fa,#1f7fe0); color: #fff; }' +
             '.tb-section-title {' +
-            '  font-size: 10px; font-weight: 600; color: #94a3b8; margin: 5px 0 2px; padding-bottom: 2px;' +
+            '  font-size: 12px; font-weight: 600; color: #94a3b8; margin: 7px 0 3px; padding-bottom: 2px;' +
             '  border-bottom: 1px solid #eef1f5; letter-spacing: 0.8px;' +
             '}' +
-            '.tb-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding-top: 3px; }' +
+            '.tb-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding-top: 4px; }' +
             '.tb-tool {' +
-            '  padding: 5px 2px; font-size: 11px; border: 1px solid #e5e9ef; border-radius: 6px;' +
+            '  padding: 7px 2px; font-size: 12px; border: 1px solid #e5e9ef; border-radius: 6px;' +
             '  background: #fff; cursor: pointer; white-space: nowrap;' +
             '  text-align: center; box-sizing: border-box; transition: 0.15s;' +
             '}' +
             '.tb-tool:hover { background: #f0f6ff; border-color: #409eff; color: #1677d2; }' +
             '.tb-tool.active { background: #409eff; border-color: #409eff; color: #fff; }' +
-            '.tb-hint { margin-top: 6px; font-size: 10px; color: #94a3b8; line-height: 1.4; text-align: center; }' +
+            '.tb-hint { margin-top: 7px; font-size: 11px; color: #94a3b8; line-height: 1.4; text-align: center; }' +
             '#thief-book-div .thief-book-panel {' +
             '  display: none; position: fixed !important; left: 10px !important; bottom: 30px !important;' +
             '  width: 300px !important; max-height: 360px !important; overflow-y: auto !important;' +
@@ -260,17 +259,17 @@
             '}' +
             '#thief-book-div .tb-panel-close:hover { color: #e33 !important; }' +
             '#thief-book-div .tb-item {' +
-            '  padding: 7px 10px !important; border-bottom: 1px solid #f0f0f0 !important;' +
+            '  padding: 9px 12px !important; border-bottom: 1px solid #f0f0f0 !important;' +
             '  cursor: pointer !important; display: flex !important;' +
             '  justify-content: space-between !important; align-items: center !important; gap: 6px !important;' +
             '}' +
             '#thief-book-div .tb-item:hover { background: #f5f9ff !important; }' +
             '#thief-book-div .tb-item-main { min-width: 0 !important; flex: 1 !important; }' +
             '#thief-book-div .tb-item-name {' +
-            '  font-weight: 500 !important; color: #222 !important; overflow: hidden !important;' +
+            '  font-size: 13px !important; font-weight: 500 !important; color: #222 !important; overflow: hidden !important;' +
             '  text-overflow: ellipsis !important; white-space: nowrap !important;' +
             '}' +
-            '#thief-book-div .tb-item-sub { font-size: 10px !important; color: #999 !important; margin-top: 2px !important; }' +
+            '#thief-book-div .tb-item-sub { font-size: 11px !important; color: #999 !important; margin-top: 3px !important; }' +
             '#thief-book-div .tb-item-del {' +
             '  color: #ccc !important; font-size: 14px !important; padding: 0 3px !important;' +
             '  flex: 0 0 auto !important; cursor: pointer !important;' +
@@ -298,34 +297,34 @@
             '  border-bottom: 1px solid #e9edf2 !important; font-weight: 700 !important; color: #1f2937 !important;' +
             '}' +
             '#thief-book-div .tb-sub-back {' +
-            '  cursor: pointer !important; padding: 2px 8px !important; border: 1px solid #dfe4eb !important;' +
-            '  border-radius: 5px !important; background: #fff !important; font-size: 11px !important; color: #374151 !important;' +
+            '  cursor: pointer !important; padding: 3px 10px !important; border: 1px solid #dfe4eb !important;' +
+            '  border-radius: 5px !important; background: #fff !important; font-size: 13px !important; color: #374151 !important;' +
             '}' +
             '#thief-book-div .tb-sub-back:hover { border-color: #409eff !important; color: #1677d2 !important; background: #f0f6ff !important; }' +
             // 细滚动条，避免占用面板宽度
             '.thief-book-settings-area::-webkit-scrollbar, .tb-subpanel::-webkit-scrollbar { width: 5px; }' +
             '.thief-book-settings-area::-webkit-scrollbar-thumb, .tb-subpanel::-webkit-scrollbar-thumb { background: #d3dae3; border-radius: 3px; }' +
             '.thief-book-settings-area::-webkit-scrollbar-track, .tb-subpanel::-webkit-scrollbar-track { background: transparent; }' +
-            '.tb-chapbar { display: flex; align-items: center; gap: 5px; margin: 2px 0 4px; }' +
-            '.tb-chap-btn { padding: 3px 8px; font-size: 11px; border: 1px solid #dfe4eb; border-radius: 5px; background:#fff; cursor:pointer; flex:0 0 auto; transition:0.15s; }' +
+            '.tb-chapbar { display: flex; align-items: center; gap: 6px; margin: 3px 0 6px; }' +
+            '.tb-chap-btn { padding: 5px 10px; font-size: 13px; border: 1px solid #dfe4eb; border-radius: 5px; background:#fff; cursor:pointer; flex:0 0 auto; transition:0.15s; }' +
             '.tb-chap-btn:hover { background:#eef5ff; border-color:#409eff; color:#1677d2; }' +
-            '.tb-chap-name { flex:1; min-width:0; font-size:11px; font-weight:600; color:#374151; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
-            '.tb-jump-row { display:flex; align-items:center; gap:6px; margin-top:1px; }' +
+            '.tb-chap-name { flex:1; min-width:0; font-size:13px; font-weight:600; color:#374151; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
+            '.tb-jump-row { display:flex; align-items:center; gap:7px; margin-top:2px; }' +
             '.tb-seg { display:inline-flex; flex:0 0 auto; background:#f1f5f9; border:1px solid #e5eaf0; border-radius:6px; padding:2px; gap:2px; }' +
-            '.tb-seg-btn { padding:2px 8px; font-size:10px; color:#64748b; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
+            '.tb-seg-btn { padding:3px 9px; font-size:12px; color:#64748b; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
             '.tb-seg-btn:hover { color:#1677d2; }' +
             '.tb-seg-btn.active { background:#409eff; color:#fff; font-weight:600; box-shadow:0 1px 3px rgba(46,142,240,0.35); }' +
             '.tb-seg-pos { flex: 1; }' +
-            '.tb-seg-pos .tb-seg-btn { flex: 1; padding: 3px 0; }' +
-            '.tb-jump-input { width:50px; height:22px; border:1px solid #dfe4eb; border-radius:5px; padding:0 5px; font-size:11px; box-sizing:border-box; }' +
-            '.tb-jump-unit { font-size:10px; color:#888; }' +
-            '.tb-jump-confirm { padding:3px 10px; font-size:11px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
+            '.tb-seg-pos .tb-seg-btn { flex: 1; padding: 5px 0; }' +
+            '.tb-jump-input { width:56px; height:26px; border:1px solid #dfe4eb; border-radius:5px; padding:0 6px; font-size:13px; box-sizing:border-box; }' +
+            '.tb-jump-unit { font-size:12px; color:#888; }' +
+            '.tb-jump-confirm { padding:5px 12px; font-size:13px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
             '.tb-jump-confirm:hover { background:#1f7fe0; }' +
             '#thief-book-div .tb-toc-search { display:flex; align-items:center; gap:6px; padding:6px 8px; position:sticky; top:0; z-index:1; background:#f8fafc; border-bottom:1px solid #e9edf2; }' +
-            '#thief-book-div .tb-toc-search input { flex:1; height:24px; border:1px solid #dfe4eb; border-radius:5px; padding:0 7px; font-size:11px; box-sizing:border-box; outline:none; }' +
+            '#thief-book-div .tb-toc-search input { flex:1; height:28px; border:1px solid #dfe4eb; border-radius:5px; padding:0 8px; font-size:13px; box-sizing:border-box; outline:none; }' +
             '#thief-book-div .tb-toc-search input:focus { border-color:#409eff; }' +
-            '#thief-book-div .tb-toc-search .tb-toc-count { font-size:10px; color:#94a3b8; white-space:nowrap; }' +
-            '#thief-book-div .tb-toc-vol { display:flex; align-items:center; gap:5px; padding:6px 10px; background:#f1f5f9; font-weight:700; font-size:11px; color:#334155; cursor:pointer; border-bottom:1px solid #e6ebf1; }' +
+            '#thief-book-div .tb-toc-search .tb-toc-count { font-size:12px; color:#94a3b8; white-space:nowrap; }' +
+            '#thief-book-div .tb-toc-vol { display:flex; align-items:center; gap:5px; padding:7px 10px; background:#f1f5f9; font-weight:700; font-size:13px; color:#334155; cursor:pointer; border-bottom:1px solid #e6ebf1; }' +
             '#thief-book-div .tb-toc-vol .tb-vol-arrow { font-size:10px; color:#94a3b8; transition:transform 0.15s; }' +
             '#thief-book-div .tb-toc-vol.collapsed .tb-vol-arrow { transform:rotate(-90deg); }' +
             '#thief-book-div .tb-toc-item.cur { background:#e6f2ff !important; color:#1677d2; font-weight:600; border-left:3px solid #409eff; }' +
@@ -336,8 +335,8 @@
             '  transition:opacity 0.2s, transform 0.2s; white-space:nowrap; max-width:90vw; overflow:hidden; text-overflow:ellipsis;' +
             '  font-family:-apple-system,"Microsoft YaHei",Arial,sans-serif; }' +
             '.tb-toast.tb-toast-show { opacity:1; transform:translateX(-50%) translateY(0); }' +
-            '.tb-help-line { padding:6px 2px; font-size:11px; color:#444; line-height:1.7; border-bottom:1px dashed #e8e8e8; }' +
-            '.tb-help-k { display:inline-block; padding:1px 5px; background:#eef2f7; border:1px solid #d8dee8; border-radius:3px; font-size:10px; color:#333; }' +
+            '.tb-help-line { padding:7px 2px; font-size:13px; color:#444; line-height:1.7; border-bottom:1px dashed #e8e8e8; }' +
+            '.tb-help-k { display:inline-block; padding:1px 6px; background:#eef2f7; border:1px solid #d8dee8; border-radius:3px; font-size:12px; color:#333; }' +
             '#thief-book-searchbox {' +
             '  border: 1px solid #888; display: none; width: 320px; height: 130px;' +
             '  position: fixed; margin: auto; top: 0; left: 0; bottom: 0; right: 0;' +
@@ -452,27 +451,6 @@
             '        <span class="tb-seg-btn' + (linePos==='tr'?' active':'') + '" data-pos="tr" title="右上角">右上</span>\n' +
             '      </span>\n' +
             '    </div>\n' +
-            '    <div class="tb-row">\n' +
-            '      <span class="tb-label">距边</span>\n' +
-            '      <input id="thief-book-lineMarginSlider" class="tb-slider" type="range" min="0" max="24" step="2" value="' + lineMargin + '">\n' +
-            '      <span id="thief-book-lineMarginText" class="tb-val">' + lineMargin + 'px</span>\n' +
-            '    </div>\n' +
-            '    <div class="tb-row">\n' +
-            '      <span class="tb-label">失焦暂停</span>\n' +
-            '      <label class="tb-switch" title="切到其他标签页或窗口时自动暂停翻页与朗读">\n' +
-            '        <input type="checkbox" id="thief-book-pauseBlurToggle"' + (pauseOnBlur ? ' checked' : '') + '>\n' +
-            '        <span class="tb-switch-track"></span>\n' +
-            '      </label>\n' +
-            '      <span class="tb-switch-desc">切后台自动暂停</span>\n' +
-            '    </div>\n' +
-            '    <div class="tb-row">\n' +
-            '      <span class="tb-label">智能清理</span>\n' +
-            '      <label class="tb-switch" title="合并折断段落、跳过空行与乱码行">\n' +
-            '        <input type="checkbox" id="thief-book-smartCleanToggle"' + (smartClean ? ' checked' : '') + '>\n' +
-            '        <span class="tb-switch-track"></span>\n' +
-            '      </label>\n' +
-            '      <span class="tb-switch-desc">合并断行 · 去空行/乱码</span>\n' +
-            '    </div>\n' +
             '    <div class="tb-section-title">外观</div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">文字颜色</span>\n' +
@@ -531,6 +509,22 @@
             '      <span class="tb-label">朗读语速</span>\n' +
             '      <input id="thief-book-speakRateSlider" class="tb-slider" type="range" min="0.5" max="2" step="0.1" value="' + speakRateVal + '">\n' +
             '      <span id="thief-book-speakRateText" class="tb-val">' + speakRateVal.toFixed(1) + 'x</span>\n' +
+            '    </div>\n' +
+            '    <div class="tb-row">\n' +
+            '      <span class="tb-label">失焦暂停</span>\n' +
+            '      <label class="tb-switch" title="切到其他标签页或窗口时自动暂停翻页与朗读">\n' +
+            '        <input type="checkbox" id="thief-book-pauseBlurToggle"' + (pauseOnBlur ? ' checked' : '') + '>\n' +
+            '        <span class="tb-switch-track"></span>\n' +
+            '      </label>\n' +
+            '      <span class="tb-switch-desc">切后台自动暂停</span>\n' +
+            '    </div>\n' +
+            '    <div class="tb-row">\n' +
+            '      <span class="tb-label">智能清理</span>\n' +
+            '      <label class="tb-switch" title="合并折断段落、跳过空行与乱码行">\n' +
+            '        <input type="checkbox" id="thief-book-smartCleanToggle"' + (smartClean ? ' checked' : '') + '>\n' +
+            '        <span class="tb-switch-track"></span>\n' +
+            '      </label>\n' +
+            '      <span class="tb-switch-desc">合并断行 · 去空行/乱码</span>\n' +
             '    </div>\n' +
             '    <div class="tb-hint">F1 显隐 · 悬浮1.2秒或点击左下角打开设置</div>\n' +
             '    <div id="thief-book-subpanel" class="tb-subpanel">\n' +
@@ -801,14 +795,6 @@
             }
             applyLinePos();
         });
-        // 距边距离滑块
-        $('thief-book-lineMarginSlider').addEventListener('input', function(){
-            lineMargin = parseInt(this.value);
-            $('thief-book-lineMarginText').innerText = lineMargin + 'px';
-            GM_setValue("thief-book-line-margin", lineMargin);
-            paintSlider(this);
-            applyLinePos();
-        });
         // 失焦暂停开关
         $('thief-book-pauseBlurToggle').addEventListener('change', function(){
             pauseOnBlur = this.checked;
@@ -826,7 +812,7 @@
 
         // 固定行宽：按行宽 + 进度前缀预留宽度设置阅读行固定宽度（em 随字号自动缩放）
         function applyLineWidth() {
-            document.documentElement.style.setProperty("--thief-book-line-width", (lineLength + 6) + "em");
+            document.documentElement.style.setProperty("--thief-book-line-width", (lineLength + 10) + "em");
         }
         applyLineWidth();
         // 滑块已填充进度（--pct），随拖动与初始化同步
@@ -843,7 +829,7 @@
             if (e.target && e.target.classList && e.target.classList.contains('tb-slider')) paintSlider(e.target);
         });
         paintAllSliders();
-        // 阅读行位置：左下/右下/左上/右上 + 距边距离
+        // 阅读行位置：左下/右下/左上/右上（距边固定 2px）
         function applyLinePos() {
             let box = $('thief-book-lineBox');
             let m = lineMargin + 'px';
@@ -1285,7 +1271,7 @@
             // 顶部导出栏
             let bar = document.createElement('div');
             bar.className = 'tb-toc-search';
-            bar.innerHTML = '<span style="flex:1;font-size:11px;color:#64748b">共 ' + bms.length + ' 个书签</span>' +
+            bar.innerHTML = '<span style="flex:1;font-size:13px;color:#64748b">共 ' + bms.length + ' 个书签</span>' +
                 '<span id="thief-book-exportBm" class="tb-chap-btn" title="导出全部书签为 txt">⬇ 导出</span>';
             panel.appendChild(bar);
             bar.querySelector('#thief-book-exportBm').addEventListener('click', function(e){
@@ -2114,6 +2100,8 @@
 
                 let line = lines[i];
                 if(typeof line === 'undefined') line = "";
+                // 清除行内/行尾换行符，避免 white-space:pre 下被 height:20px 裁掉后半段
+                line = line.replace(/[\r\n]+/g, '');
 
                 if (line.length < lineLength) line += '　'.repeat(lineLength - line.length);
 
@@ -2245,17 +2233,39 @@
         });
 
         // 用当前原始字节按指定编码重新解码（不重算 MD5/书架）
+        // 重排与写盘异步分阶，避免同步写入大全文缓存导致页面卡死
+        let redecoding = false;
         function redecodeCurrent(newCoder) {
             if (!currentFileBuffer) return false;
+            if (redecoding) return true; // 切换进行中，忽略重复点击
             fileCoder = normCoder(newCoder);
             GM_setValue("thief-book-encoder", fileCoder);
             $('thief-book-currentcoder').innerText = fileCoder;
-            text = decodeWithCoder(currentFileBuffer, fileCoder);
-            parseText(true);
-            if (bookmode && shelf[currentBookName]) {
-                saveShelfField('coder', fileCoder);
-                setBookContent(currentBookName, text); // 同步更新缓存全文，下次秒开不再乱码
-            }
+            showToast('正在切换编码为 ' + fileCoder + '…');
+            redecoding = true;
+            // 先让浏览器渲染提示，再执行重解码与重排
+            setTimeout(function(){
+                try {
+                    text = decodeWithCoder(currentFileBuffer, fileCoder);
+                    parseText(true);
+                    showToast('编码已强制切换为 ' + fileCoder);
+                } catch(e) {
+                    redecoding = false;
+                    showToast('编码切换失败：' + (e && e.message));
+                    return;
+                }
+                // 6MB+ 全文缓存延后写盘，不阻塞阅读刷新
+                setTimeout(function(){
+                    try {
+                        if (bookmode && shelf[currentBookName]) {
+                            shelf[currentBookName].coder = fileCoder;
+                            setBookContent(currentBookName, text);
+                            persistShelf();
+                        }
+                    } catch(e) {}
+                    redecoding = false;
+                }, 60);
+            }, 0);
             return true;
         }
         let toastTimer = null;
@@ -2272,7 +2282,7 @@
             let i = CODER_LIST.indexOf(normCoder(fileCoder)) + 1;
             if (i >= CODER_LIST.length) i = 0;
             let next = CODER_LIST[i];
-            if (redecodeCurrent(next)) { showToast('编码已强制切换为 ' + next); return; }
+            if (redecodeCurrent(next)) return;
             // 没有原始字节（旧缓存书 / EPUB）：记住目标编码，请用户重选原文件强制解码
             if (/\.epub$/i.test(currentBookName)) {
                 showToast('EPUB 为 UTF-8 文本，无需切换编码');
