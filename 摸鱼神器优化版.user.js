@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.9.0
+// @version                   4.0.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -196,7 +196,9 @@
             '  border-left: 3px solid #409eff; border-radius: 4px; padding: 6px 8px; margin-bottom: 7px;' +
             '  white-space: nowrap;' +
             '}' +
-            '.tb-bar-book { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }' +
+            '.tb-bar-book { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }' +
+            '.tb-bar-chap { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;' +
+            '  color: #475569; font-weight: 500; font-size: 11px; }' +
             '.tb-bar-meta { flex: 0 0 auto; font-variant-numeric: tabular-nums; color: #334155; }' +
             '.tb-bar-actions { flex: 0 0 auto; display: inline-flex; gap: 3px; }' +
             '.tb-bar-btn { padding: 1px 6px; font-size: 11px; border: 1px solid #cfe3fb; border-radius: 4px;' +
@@ -464,6 +466,7 @@
             '    </div>\n' +
             '    <div id="thief-book-bookname-bar" class="tb-bookname-bar" style="display:none">' +
             '      <span id="thief-book-barBook" class="tb-bar-book"></span>' +
+            '      <span id="thief-book-barChap" class="tb-bar-chap"></span>' +
             '      <span id="thief-book-barMeta" class="tb-bar-meta"></span>' +
             '      <span class="tb-bar-actions">' +
             '        <span id="thief-book-barPrevChap" class="tb-bar-btn" title="上一章">◀ 上一章</span>' +
@@ -741,18 +744,20 @@
             else { bookEl.textContent = ''; bar.style.display = 'none'; }
             updateTopBarMeta();
         }
-        // 顶部栏：第xx章 + 总体阅读进度 + 上下章按钮禁用态（随翻页/章节变化刷新）
+        // 顶部栏：章节名称 + 总体阅读进度 + 上下章按钮禁用态（随翻页/章节变化刷新）
         function updateTopBarMeta() {
             let meta = $('thief-book-barMeta');
+            let chapEl = $('thief-book-barChap');
             let prevBtn = $('thief-book-barPrevChap');
             let nextBtn = $('thief-book-barNextChap');
             if (!meta) return;
-            if (!bookmode) { meta.textContent = ''; return; }
+            if (!bookmode) { meta.textContent = ''; if (chapEl) chapEl.textContent = ''; return; }
             let pct = lines.length > 1 ? (pointer / (lines.length - 1) * 100).toFixed(1) + '%' : '0.0%';
             let items = parseToc();
             let idx = currentChapterIndex();
-            let chapText = (idx >= 0 && items[idx]) ? ('第 ' + (idx + 1) + ' 章') : '';
-            meta.textContent = (chapText ? chapText + ' · ' : '') + pct;
+            let chapName = (idx >= 0 && items[idx]) ? items[idx].title : '';
+            if (chapEl) { chapEl.textContent = chapName; chapEl.title = chapName; }
+            meta.textContent = pct;
             if (prevBtn) prevBtn.disabled = !(items.length && idx > 0);
             if (nextBtn) nextBtn.disabled = !(items.length && idx >= 0 && idx < items.length - 1);
         }
@@ -2274,7 +2279,7 @@
                     rendered[r].style.borderRadius = radius;
                 }
             }
-            let pct = (lines.length > 1) ? Math.round(pointer / (lines.length - 1) * 100) + '%' : '--';
+            let pct = (lines.length > 1) ? (pointer / (lines.length - 1) * 100).toFixed(1) + '%' : '--';
             let totalChap = parseToc().length;
             $('thief-book-progressText').innerText = (bookmode ? (pct + (totalChap ? ' · 共 ' + totalChap + ' 章' : '')) : '--');
             updateChapterBar();
