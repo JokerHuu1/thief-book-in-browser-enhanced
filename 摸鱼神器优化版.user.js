@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.5.0
+// @version                   3.6.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -118,8 +118,8 @@
             '  padding-left: 5px; padding-right: 5px;' +
             '  border-radius: 3px;' +
             '  white-space: pre;' +
-            '  width: var(--thief-book-line-width-px);' +
-            '  max-width: calc(100vw - 14px);' +
+            '  width: fit-content;' +
+            '  max-width: min(var(--thief-book-line-width-px), calc(100vw - 14px));' +
             '  box-sizing: border-box;' +
             '  overflow: hidden;' +
             '  text-overflow: clip;' +
@@ -2181,9 +2181,20 @@
             if(pointer >= lines.length) pointer = lines.length - 1;
             if(pointer < 0) pointer = 0;
 
-            // 显示 1~3 行，最多三行阅读
+            // 显示 1~3 行，最多三行阅读；先收集实际渲染的行，再按实际数量统一设圆角
+            let rendered = [];
             for (let k = 0; k < maxLines; k++) {
-                createLine(pointer + k, k === 0);
+                let el = createLine(pointer + k, k === 0);
+                if (el) rendered.push(el);
+            }
+            // 多行时背景合成连续块：仅首行上圆角、末行下圆角，中间行直角，消除行间圆角缺口
+            if (rendered.length > 1) {
+                for (let r = 0; r < rendered.length; r++) {
+                    let radius = '0';
+                    if (r === 0) radius = '3px 3px 0 0';
+                    else if (r === rendered.length - 1) radius = '0 0 3px 3px';
+                    rendered[r].style.borderRadius = radius;
+                }
             }
             let pct = (lines.length > 1) ? Math.round(pointer / (lines.length - 1) * 100) + '%' : '--';
             let totalChap = parseToc().length;
@@ -2199,6 +2210,8 @@
                 // 清除行内/行尾换行符，避免 white-space:pre 下被 height:20px 裁掉后半段
                 line = line.replace(/[\r\n]+/g, '');
                 // 不再用全角空格补齐到行宽：背景条贴合实际文字，避免右侧大片空白
+                // 文末空行不渲染，避免 fit-content 下出现小色块
+                if (!line && !showProg) return null;
 
                 let currentPer = 0;
                 if(lines.length > 1) {
@@ -2212,6 +2225,7 @@
                 }
                 newLine.innerText = prefix + line;
                 $('thief-book-lineBox').append(newLine);
+                return newLine;
             }
         }
 
