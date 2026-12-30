@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.1.0
+// @version                   4.2.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -27,7 +27,7 @@
     'use strict';
 
     (function() {
-        let text = '点左下角打开设置，选择小说开始阅读';
+        let text = '点击阅读行区域打开设置，选择小说开始阅读';
         let lines = [];
         let lineWidthPx = parseInt(GM_getValue("thief-book-line-width-px", 600)); // 阅读行固定像素宽度
         if (isNaN(lineWidthPx) || lineWidthPx < 120) lineWidthPx = 600;
@@ -51,6 +51,8 @@
         let speakRateVal = parseFloat(GM_getValue("thief-book-speak-rate", 1.0));
         let speaking = false; // 语音朗读中
         let bookmode = false;
+        let showLineProgress = GM_getValue("thief-book-show-line-progress", true); // 阅读行首是否显示进度前缀
+        showLineProgress = (showLineProgress === undefined || showLineProgress === null) ? true : !!showLineProgress;
         const CODER_LIST = ['utf-8', 'gb18030', 'big5']; // 候选编码，需在使用它的初始化代码前定义
         let fileCoder = GM_getValue("thief-book-encoder", "utf-8");
         let currentFileBuffer = null; // 当前打开文件的原始字节，用于自动识别/切换编码
@@ -91,13 +93,9 @@
             for (let i = 0; i < s.length; i++) w += charPixelWidth(s[i]);
             return w;
         }
-        // 进度前缀最大宽度（以最长进度文本为准，第一行拼接前缀时为其预留，避免截断）
-        function prefixColumnPx() {
-            return Math.ceil(textPixelWidth('100.0% | '));
-        }
-        // 切行可用像素宽度 = 行宽 - 容器左右内边距 - 进度前缀预留
+        // 容器内容区可用宽度（行宽 - 左右内边距），全局切行与显示均以此为满宽基准
         function contentAvailPx() {
-            return Math.max(lineWidthPx - 2 * LINE_PAD_LR - prefixColumnPx(), fontSizeVal * 4);
+            return Math.max(lineWidthPx - 2 * LINE_PAD_LR, fontSizeVal * 4);
         }
         // 兼容旧字段：lineLength 仅用于书架元数据与目录缓存键，切行以像素为准
         function recalcLineLength() {
@@ -161,7 +159,9 @@
             '  transition: opacity 0.2s;' +
             '}' +
             '.thief-book-mouse-area {' +
-            '  position: fixed; left: 0; bottom: 0; z-index: 99999; height: 40px; width: 380px;' +
+            '  position: fixed; left: 0; bottom: 0; z-index: 99999; height: 40px;' +
+            '  width: max(380px, var(--thief-book-line-width-px));' + // 覆盖整个阅读行区域，任意位置点击/悬停均可唤出面板
+            '  max-width: calc(100vw - 4px);' +
             '}' +
             '.thief-book-settings-area.tb-settings-open {' +
             '  opacity: 1 !important; pointer-events: auto !important;' +
@@ -187,14 +187,17 @@
             '}' +
             '.tb-title { font-size: 15px; font-weight: 700; color: #1f2937; letter-spacing: 0.3px; }' +
             '.tb-bookname-bar {' +
-            '  display: flex; align-items: center; gap: 6px;' +
+            '  display: flex; flex-direction: column; gap: 4px;' +
             '  font-size: 12px; font-weight: 600; color: #2b6cb0; background: linear-gradient(90deg,#eaf3ff,#f4f8ff);' +
             '  border-left: 3px solid #409eff; border-radius: 4px; padding: 6px 8px; margin-bottom: 7px;' +
             '  white-space: nowrap;' +
             '}' +
-            '.tb-bar-book { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }' +
-            '.tb-bar-chap { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;' +
-            '  color: #475569; font-weight: 500; font-size: 11px; }' +
+            '.tb-bar-line { display: flex; align-items: center; gap: 6px; }' +
+            '.tb-bar-book { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }' +
+            '.tb-bar-chap { display: block; font-weight: 500; font-size: 11px; color: #475569;' +
+            '  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;' +
+            '  padding-top: 3px; border-top: 1px solid #dbeafe; }' +
+            '.tb-bar-chap:hover { color: #1677d2; }' +
             '.tb-bar-meta { flex: 0 0 auto; font-variant-numeric: tabular-nums; color: #334155; }' +
             '.tb-bar-actions { flex: 0 0 auto; display: inline-flex; gap: 3px; }' +
             '.tb-bar-btn { padding: 1px 6px; font-size: 11px; border: 1px solid #cfe3fb; border-radius: 4px;' +
@@ -461,13 +464,15 @@
             '      </span>\n' +
             '    </div>\n' +
             '    <div id="thief-book-bookname-bar" class="tb-bookname-bar" style="display:none">' +
-            '      <span id="thief-book-barBook" class="tb-bar-book"></span>' +
-            '      <span id="thief-book-barChap" class="tb-bar-chap"></span>' +
-            '      <span id="thief-book-barMeta" class="tb-bar-meta"></span>' +
-            '      <span class="tb-bar-actions">' +
-            '        <span id="thief-book-barPrevChap" class="tb-bar-btn" title="上一章">◀ 上一章</span>' +
-            '        <span id="thief-book-barNextChap" class="tb-bar-btn" title="下一章">下一章 ▶</span>' +
-            '      </span>' +
+            '      <div class="tb-bar-line">' +
+            '        <span id="thief-book-barBook" class="tb-bar-book"></span>' +
+            '        <span id="thief-book-barMeta" class="tb-bar-meta"></span>' +
+            '        <span class="tb-bar-actions">' +
+            '          <span id="thief-book-barPrevChap" class="tb-bar-btn" title="上一章">◀ 上一章</span>' +
+            '          <span id="thief-book-barNextChap" class="tb-bar-btn" title="下一章">下一章 ▶</span>' +
+            '        </span>' +
+            '      </div>' +
+            '      <span id="thief-book-barChap" class="tb-bar-chap" title="点击打开目录"></span>' +
             '    </div>\n' +
             '    <div class="tb-main-body">\n' +
             '    <div class="tb-row">\n' +
@@ -478,12 +483,17 @@
             '      <span id="thief-book-shelfBtn" class="tb-btn" title="打开书架">📚 书架 (<span id="thief-book-shelfCount">0</span>)</span>\n' +
             '    </div>\n' +
             '    <div class="tb-section-title">阅读</div>\n' +
-            '    <div id="thief-book-chapbar" class="tb-chapbar">\n' +
-            '      <span id="thief-book-curChap" class="tb-chap-name">--</span>\n' +
-            '    </div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">阅读进度</span>\n' +
             '      <span id="thief-book-progressText" class="tb-progress-info">--</span>\n' +
+            '    </div>\n' +
+            '    <div class="tb-row">\n' +
+            '      <span class="tb-label">行首进度</span>\n' +
+            '      <label class="tb-switch" title="在阅读行首显示百分比进度">\n' +
+            '        <input type="checkbox" id="thief-book-lineProgressToggle"' + (showLineProgress ? ' checked' : '') + '>\n' +
+            '        <span class="tb-switch-track"></span>\n' +
+            '      </label>\n' +
+            '      <span class="tb-switch-desc">阅读行首显示百分比</span>\n' +
             '    </div>\n' +
             '    <div class="tb-jump-row">\n' +
             '      <span class="tb-label">跳转到</span>\n' +
@@ -592,7 +602,7 @@
             '      <input id="thief-book-speakRateSlider" class="tb-slider" type="range" min="0.5" max="2" step="0.1" value="' + speakRateVal + '">\n' +
             '      <span id="thief-book-speakRateText" class="tb-val">' + speakRateVal.toFixed(1) + 'x</span>\n' +
             '    </div>\n' +
-            '    <div class="tb-hint">F1 显隐 · 悬浮1.2秒或点击左下角打开设置</div>\n' +
+            '    <div class="tb-hint">F1 显隐 · 悬浮1.2秒或点击阅读行区域打开设置</div>\n' +
             '    <div id="thief-book-subpanel" class="tb-subpanel">\n' +
             '      <div class="tb-subbar"><span id="thief-book-subback" class="tb-sub-back">‹ 返回</span><span id="thief-book-subtitle"></span></div>\n' +
             '      <div id="thief-book-subbody"></div>\n' +
@@ -888,6 +898,12 @@
                 this.children[i].classList.toggle('active', this.children[i].getAttribute('data-pos') === linePos);
             }
             applyLinePos();
+        });
+        // 行首进度开关（隐藏后阅读行首不再显示百分比，正文满宽）
+        $('thief-book-lineProgressToggle').addEventListener('change', function(){
+            showLineProgress = this.checked;
+            GM_setValue("thief-book-show-line-progress", showLineProgress);
+            printLine();
         });
         // 失焦暂停开关
         $('thief-book-pauseBlurToggle').addEventListener('change', function(){
@@ -1615,9 +1631,9 @@
                 ['添加书签', 'Alt+B 或右键「书签」'],
                 ['查看书签 / 书架 / 目录', '点击对应工具按钮'],
                 ['切换编码', '右上角编码下拉框选择目标编码'],
-                ['打开设置面板', '鼠标停在左下角文字 1.2 秒或点击'],
+                ['打开设置面板', '鼠标停在阅读行区域 1.2 秒或点击该区域'],
                 ['关闭二级页面 / 弹窗', 'Esc 或点「‹ 返回」'],
-                ['上一章 / 下一章', '阅读区「◀ / ▶」按钮'],
+                ['上一章 / 下一章', '顶部栏「◀ 上一章 / 下一章 ▶」按钮'],
                 ['按百分比 / 章节跳转', '选模式、输入数值后点「跳转」确认'],
                 ['目录搜索 / 折叠卷 / 定位当前', '目录页搜索框、点卷标题折叠、点「定位当前」回当前章'],
                 ['导出书签', '书签页点「⬇ 导出」'],
@@ -2212,6 +2228,33 @@
             return { lines: lines, starts: starts, clean: text };
         }
 
+        // 显示层按真实像素宽度从 cleanText 的 offset 起连续切出 count 行
+        // 首行可用宽度 firstAvail 需扣除进度前缀，其余行满宽；每行精确填满容器内容区，不截断、不留白
+        function cutDisplayLines(offset, count, firstAvail) {
+            ensureMeasureReady();
+            let out = [];
+            let pos = offset;
+            let n = cleanText.length;
+            let baseAvail = contentAvailPx();
+            for (let k = 0; k < count; k++) {
+                if (pos >= n) break;
+                let avail = (k === 0) ? firstAvail : baseAvail;
+                let i = pos, w = 0, j = pos, end = -1, hitNewline = false;
+                while (j < n) {
+                    let ch = cleanText[j];
+                    if (ch === '\n') { hitNewline = true; end = j + 1; break; }
+                    let cw = charPixelWidth(ch);
+                    if (j > i && w + cw > avail) { end = j; break; }
+                    w += cw;
+                    j++;
+                }
+                if (end < 0) end = n;
+                out.push(cleanText.slice(i, end).replace(/^[\u3000 \t]+/, '').replace(/\n$/, ''));
+                pos = end;
+            }
+            return out;
+        }
+
         function nextLine() {
             if (pointer < lines.length - 1) {
                 pointer = Math.min(pointer + maxLines, lines.length - 1);
@@ -2259,37 +2302,27 @@
             if(pointer >= lines.length) pointer = lines.length - 1;
             if(pointer < 0) pointer = 0;
 
-            // 显示 1~3 行，最多三行阅读（背景与圆角统一在容器上，行间紧贴无缺口）
-            for (let k = 0; k < maxLines; k++) {
-                createLine(pointer + k, k === 0);
+            // 显示层按真实像素宽度连续切行：首行扣进度前缀宽，其余行满宽
+            // 从 lineStarts[pointer] 起算，保证进度/目录/书签定位仍以 lines[] 为准
+            let currentPer = lines.length > 1 ? (pointer / (lines.length - 1)) * 100 : 0;
+            let prefix = showLineProgress
+                ? ((pointer === lines.length - 1) ? 'End' : (currentPer.toFixed(1) + '%')) + ' | '
+                : '';
+            let firstAvail = Math.max(contentAvailPx() - textPixelWidth(prefix), fontSizeVal * 4);
+            let startOffset = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : 0;
+            let dispLines = cutDisplayLines(startOffset, maxLines, firstAvail);
+            for (let k = 0; k < dispLines.length; k++) {
+                createLine(dispLines[k], k === 0 ? prefix : '');
             }
-            let pct = (lines.length > 1) ? (pointer / (lines.length - 1) * 100).toFixed(1) + '%' : '--';
+            let pct = (lines.length > 1) ? (currentPer.toFixed(1) + '%') : '--';
             let totalChap = parseToc().length;
             $('thief-book-progressText').innerText = (bookmode ? (pct + (totalChap ? ' · 共 ' + totalChap + ' 章' : '')) : '--');
-            updateChapterBar();
             updateTopBarMeta();
 
-            function createLine(i, showProg) {
+            function createLine(text, prefix) {
                 let newLine = document.createElement('div');
                 newLine.classList.add('thief-book-line');
-
-                let line = lines[i];
-                if(typeof line === 'undefined') line = "";
-                // 清除行内/行尾换行符，避免 white-space:pre 下被 height:20px 裁掉后半段
-                line = line.replace(/[\r\n]+/g, '');
-                // 行宽固定为设定值，各行背景齐平构成完整矩形；字数由行宽自动适应填满
-
-                let currentPer = 0;
-                if(lines.length > 1) {
-                    currentPer = (pointer / (lines.length - 1)) * 100;
-                }
-
-                let prefix = '';
-                if (showProg) {
-                    let progText = (pointer === lines.length - 1) ? 'End' : (currentPer.toFixed(1) + '%');
-                    prefix = progText + ' | ';
-                }
-                newLine.innerText = prefix + line;
+                newLine.innerText = prefix + text;
                 $('thief-book-lineBox').append(newLine);
                 return newLine;
             }
@@ -2352,15 +2385,6 @@
             }
             return idx;
         }
-        function updateChapterBar() {
-            let nameEl = $('thief-book-curChap');
-            if (!nameEl) return;
-            let items = parseToc();
-            if (!bookmode || !items.length) { nameEl.textContent = currentBookName ? prettyBookTitle(currentBookName) : '--'; return; }
-            let idx = currentChapterIndex();
-            nameEl.textContent = items[idx] ? items[idx].title : '--';
-            nameEl.title = '当前章节：' + nameEl.textContent;
-        }
         function gotoChapter(delta) {
             let items = parseToc();
             if (!items.length) return;
@@ -2370,6 +2394,7 @@
         }
         $('thief-book-barPrevChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(-1); });
         $('thief-book-barNextChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(1); });
+        $('thief-book-barChap').addEventListener('click', function(e){ e.stopPropagation(); toggleTocPanel(); });
         function syncJumpModeUI() {
             let seg = $('thief-book-jumpSeg');
             for (let i = 0; i < seg.children.length; i++) {
