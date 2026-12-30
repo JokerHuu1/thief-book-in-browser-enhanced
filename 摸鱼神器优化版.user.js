@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   2.6.0
+// @version                   2.7.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -159,7 +159,28 @@
             '  min-width: 36px; text-align: right; font-size: 11px; color: #374151; font-weight: 600;' +
             '  font-variant-numeric: tabular-nums;' +
             '}' +
-            '.tb-slider { flex: 1; height: 5px; margin: 0; accent-color: #409eff; cursor: pointer; }' +
+            '#thief-book-div .tb-slider {' +
+            '  flex: 1; -webkit-appearance: none; appearance: none;' +
+            '  height: 14px; background: transparent; cursor: pointer; margin: 0; padding: 0; border: none;' +
+            '}' +
+            '#thief-book-div .tb-slider::-webkit-slider-runnable-track {' +
+            '  height: 3px; border-radius: 2px;' +
+            '  background: linear-gradient(to right, #409eff var(--pct, 0%), #e2e8f0 var(--pct, 0%));' +
+            '}' +
+            '#thief-book-div .tb-slider::-webkit-slider-thumb {' +
+            '  -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;' +
+            '  background: #409eff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(46,142,240,0.45);' +
+            '  margin-top: -4.5px; transition: transform 0.12s, box-shadow 0.12s;' +
+            '}' +
+            '#thief-book-div .tb-slider::-webkit-slider-thumb:hover { transform: scale(1.18); box-shadow: 0 1px 5px rgba(46,142,240,0.6); }' +
+            '#thief-book-div .tb-slider::-moz-range-track {' +
+            '  height: 3px; border-radius: 2px;' +
+            '  background: linear-gradient(to right, #409eff var(--pct, 0%), #e2e8f0 var(--pct, 0%));' +
+            '}' +
+            '#thief-book-div .tb-slider::-moz-range-thumb {' +
+            '  width: 12px; height: 12px; border-radius: 50%;' +
+            '  background: #409eff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(46,142,240,0.45);' +
+            '}' +
             '.tb-select {' +
             '  flex: 1; height: 23px; font-size: 11px; border: 1px solid #e0e4ea;' +
             '  border-radius: 5px; background: #fff; color: #333; padding: 0 5px; cursor: pointer;' +
@@ -275,8 +296,11 @@
             '.tb-chap-btn { padding: 3px 8px; font-size: 11px; border: 1px solid #dfe4eb; border-radius: 5px; background:#fff; cursor:pointer; flex:0 0 auto; transition:0.15s; }' +
             '.tb-chap-btn:hover { background:#eef5ff; border-color:#409eff; color:#1677d2; }' +
             '.tb-chap-name { flex:1; min-width:0; font-size:11px; font-weight:600; color:#374151; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
-            '.tb-jump-row { display:flex; align-items:center; gap:8px; margin-top:1px; }' +
-            '.tb-jump-input { width:56px; height:22px; border:1px solid #dfe4eb; border-radius:5px; padding:0 5px; font-size:11px; box-sizing:border-box; }' +
+            '.tb-jump-row { display:flex; align-items:center; gap:6px; margin-top:1px; }' +
+            '.tb-seg { display:inline-flex; flex:0 0 auto; background:#eef1f5; border:1px solid #e2e6ec; border-radius:6px; padding:2px; gap:2px; }' +
+            '.tb-seg-btn { padding:2px 7px; font-size:10px; color:#6b7280; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
+            '.tb-seg-btn.active { background:#fff; color:#1677d2; font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,0.08); }' +
+            '.tb-jump-input { width:50px; height:22px; border:1px solid #dfe4eb; border-radius:5px; padding:0 5px; font-size:11px; box-sizing:border-box; }' +
             '.tb-jump-unit { font-size:10px; color:#888; }' +
             '.tb-jump-confirm { padding:3px 10px; font-size:11px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
             '.tb-jump-confirm:hover { background:#1f7fe0; }' +
@@ -366,9 +390,12 @@
             '    </div>\n' +
             '    <div class="tb-jump-row">\n' +
             '      <span class="tb-label">跳转到</span>\n' +
+            '      <span id="thief-book-jumpSeg" class="tb-seg">\n' +
+            '        <span class="tb-seg-btn active" data-mode="pct" title="按阅读进度百分比跳转">百分比</span>\n' +
+            '        <span class="tb-seg-btn" data-mode="chap" title="按章节序号跳转">章节</span>\n' +
+            '      </span>\n' +
             '      <input id="thief-book-jumpInput" class="tb-jump-input" type="number" min="0" placeholder="数值">\n' +
             '      <span id="thief-book-jumpUnit" class="tb-jump-unit">%</span>\n' +
-            '      <span id="thief-book-jumpMode" class="tb-chap-btn" title="切换按百分比或按章节">按百分比</span>\n' +
             '      <span id="thief-book-jumpConfirm" class="tb-jump-confirm">跳转</span>\n' +
             '    </div>\n' +
             '    <div class="tb-row">\n' +
@@ -703,6 +730,20 @@
             document.documentElement.style.setProperty("--thief-book-line-width", (lineLength + 6) + "em");
         }
         applyLineWidth();
+        // 滑块已填充进度（--pct），随拖动与初始化同步
+        function paintSlider(el) {
+            let min = parseFloat(el.min || 0), max = parseFloat(el.max || 100), val = parseFloat(el.value);
+            let pct = max > min ? ((val - min) / (max - min) * 100) : 0;
+            el.style.setProperty("--pct", Math.max(0, Math.min(100, pct)) + "%");
+        }
+        function paintAllSliders() {
+            let sliders = $('thief-book-settings').querySelectorAll('.tb-slider');
+            for (let i = 0; i < sliders.length; i++) paintSlider(sliders[i]);
+        }
+        $('thief-book-settings').addEventListener('input', function(e){
+            if (e.target && e.target.classList && e.target.classList.contains('tb-slider')) paintSlider(e.target);
+        });
+        paintAllSliders();
         function applyOpacity(val) {
             $('thief-book-lineBox').style.opacity = val;
         }
@@ -960,6 +1001,8 @@
             $('thief-book-currentcoder').innerText = fileCoder;
             $('thief-book-lineLengthSlider').value = lineLength;
             $('thief-book-lineLengthText').innerText = lineLength;
+            paintSlider($('thief-book-lineLengthSlider'));
+            applyLineWidth();
             bookmode = true;
             document.getElementById('thief-book-settings').classList.add('thief-book-semi-hide');
             parseText(true);
@@ -1377,6 +1420,8 @@
                 $('thief-book-currentcoder').innerText = fileCoder;
                 $('thief-book-lineLengthSlider').value = lineLength;
                 $('thief-book-lineLengthText').innerText = lineLength;
+                paintSlider($('thief-book-lineLengthSlider'));
+                applyLineWidth();
                 GM_setValue("thief-book-bookname", currentBookName);
                 bookmode = true;
                 document.getElementById('thief-book-settings').classList.add('thief-book-semi-hide');
@@ -1869,12 +1914,21 @@
         }
         $('thief-book-prevChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(-1); });
         $('thief-book-nextChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(1); });
-        $('thief-book-jumpMode').addEventListener('click', function(e){
-            e.stopPropagation();
-            jumpByChapter = !jumpByChapter;
-            this.textContent = jumpByChapter ? '按章节' : '按百分比';
+        function syncJumpModeUI() {
+            let seg = $('thief-book-jumpSeg');
+            for (let i = 0; i < seg.children.length; i++) {
+                let b = seg.children[i];
+                b.classList.toggle('active', (b.getAttribute('data-mode') === 'chap') === jumpByChapter);
+            }
             $('thief-book-jumpUnit').textContent = jumpByChapter ? '章' : '%';
             $('thief-book-jumpInput').placeholder = jumpByChapter ? '章号' : '数值';
+        }
+        $('thief-book-jumpSeg').addEventListener('click', function(e){
+            let btn = e.target.closest ? e.target.closest('.tb-seg-btn') : null;
+            if (!btn) return;
+            e.stopPropagation();
+            jumpByChapter = btn.getAttribute('data-mode') === 'chap';
+            syncJumpModeUI();
         });
         $('thief-book-jumpConfirm').addEventListener('click', function(e){
             e.stopPropagation();
