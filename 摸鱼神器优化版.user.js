@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.2.0
+// @version                   3.3.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -107,7 +107,8 @@
             '  padding-left: 5px; padding-right: 5px;' +
             '  border-radius: 3px;' +
             '  white-space: pre;' +
-            '  width: var(--thief-book-line-width, auto);' +
+            '  width: fit-content;' +
+            '  max-width: calc(100vw - 14px);' +
             '  box-sizing: border-box;' +
             '  overflow: hidden;' +
             '  text-overflow: clip;' +
@@ -131,22 +132,22 @@
             '  opacity: 0; pointer-events: none;' +
             '  border: 1px solid #e2e5ea;' +
             '  font-family: -apple-system, "Microsoft YaHei", Arial, sans-serif;' +
-            '  font-size: 14px; color: #333;' +
+            '  font-size: 13px; color: #333;' +
             '  user-select: none;' +
             '}' +
             '.tb-header {' +
             '  display: flex; align-items: center; justify-content: space-between;' +
             '  padding-bottom: 7px; margin-bottom: 6px; border-bottom: 1px solid #edf0f3;' +
             '}' +
-            '.tb-title { font-size: 16px; font-weight: 700; color: #1f2937; letter-spacing: 0.3px; }' +
+            '.tb-title { font-size: 15px; font-weight: 700; color: #1f2937; letter-spacing: 0.3px; }' +
             '.tb-bookname-bar {' +
-            '  font-size: 13px; font-weight: 600; color: #2b6cb0; background: linear-gradient(90deg,#eaf3ff,#f4f8ff);' +
+            '  font-size: 12px; font-weight: 600; color: #2b6cb0; background: linear-gradient(90deg,#eaf3ff,#f4f8ff);' +
             '  border-left: 3px solid #409eff; border-radius: 4px; padding: 6px 10px; margin-bottom: 7px;' +
             '  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' +
             '}' +
             '.tb-header-right { display: flex; align-items: center; gap: 6px; }' +
             '.tb-coder-tag {' +
-            '  font-size: 12px; font-weight: 600; color: #4b5563; background: #eef1f5; padding: 3px 9px; border-radius: 10px;' +
+            '  font-size: 11px; font-weight: 600; color: #4b5563; background: #eef1f5; padding: 3px 9px; border-radius: 10px;' +
             '  cursor: pointer; transition: 0.15s;' +
             '}' +
             '.tb-coder-tag:hover { background: #409eff; color: #fff; }' +
@@ -155,21 +156,21 @@
             '  min-height: 30px; padding: 2px 0;' +
             '}' +
             '.tb-label {' +
-            '  width: 68px; flex: 0 0 68px; font-size: 13px; color: #6b7280; text-align: right;' +
+            '  width: 68px; flex: 0 0 68px; font-size: 12px; color: #6b7280; text-align: right;' +
             '}' +
             '#thief-book-div .tb-main-body { position: relative !important; }' +
-            '.tb-progress-info { flex: 1; font-size: 13px; color: #555; font-variant-numeric: tabular-nums; }' +
+            '.tb-progress-info { flex: 1; font-size: 12px; color: #555; font-variant-numeric: tabular-nums; }' +
             '.tb-line-count { display: flex; gap: 5px; flex: 1; }' +
             '.tb-lc-btn {' +
-            '  flex: 1; text-align: center; padding: 5px 0; font-size: 13px;' +
+            '  flex: 1; text-align: center; padding: 5px 0; font-size: 12px;' +
             '  border: 1px solid #dfe4eb; border-radius: 5px; background: #fff; cursor: pointer; transition: 0.15s;' +
             '}' +
             '.tb-lc-btn:hover { background: #f0f6ff; border-color: #409eff; }' +
             '.tb-lc-btn.active { background: #409eff; border-color: #409eff; color: #fff; font-weight: 600; }' +
-            '.tb-switch-desc { font-size: 12px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }' +
+            '.tb-switch-desc { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }' +
             '.tb-jump-total { font-size: 11px; color: #888; text-align: right; margin-top: 2px; }' +
             '.tb-val {' +
-            '  min-width: 40px; text-align: right; font-size: 13px; color: #374151; font-weight: 600;' +
+            '  min-width: 40px; text-align: right; font-size: 12px; color: #374151; font-weight: 600;' +
             '  font-variant-numeric: tabular-nums;' +
             '}' +
             '#thief-book-div .tb-slider {' +
@@ -195,7 +196,7 @@
             '  background: #409eff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(46,142,240,0.45);' +
             '}' +
             '.tb-select {' +
-            '  flex: 1; height: 28px; font-size: 13px; border: 1px solid #e0e4ea;' +
+            '  flex: 1; height: 28px; font-size: 12px; border: 1px solid #e0e4ea;' +
             '  border-radius: 5px; background: #fff; color: #333; padding: 0 6px; cursor: pointer;' +
             '}' +
             '.tb-color {' +
@@ -215,19 +216,19 @@
             '.tb-switch input:checked + .tb-switch-track:before { transform: translateX(18px); }' +
             '.tb-btn {' +
             '  display: inline-flex; align-items: center; justify-content: center; gap: 5px;' +
-            '  padding: 5px 12px; font-size: 13px; border: 1px solid #dfe4eb; border-radius: 6px;' +
+            '  padding: 5px 12px; font-size: 12px; border: 1px solid #dfe4eb; border-radius: 6px;' +
             '  background: #fff; cursor: pointer; color: #374151; transition: 0.15s;' +
             '}' +
             '.tb-btn:hover { background: #f0f6ff; border-color: #409eff; color: #1677d2; }' +
             '.tb-btn-primary { background: linear-gradient(180deg,#4ba3ff,#2e8ef0); border-color: #2e8ef0; color: #fff; box-shadow: 0 1px 3px rgba(46,142,240,0.3); }' +
             '.tb-btn-primary:hover { background: linear-gradient(180deg,#3d96fa,#1f7fe0); color: #fff; }' +
             '.tb-section-title {' +
-            '  font-size: 12px; font-weight: 600; color: #94a3b8; margin: 7px 0 3px; padding-bottom: 2px;' +
+            '  font-size: 11px; font-weight: 600; color: #94a3b8; margin: 7px 0 3px; padding-bottom: 2px;' +
             '  border-bottom: 1px solid #eef1f5; letter-spacing: 0.8px;' +
             '}' +
             '.tb-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding-top: 4px; }' +
             '.tb-tool {' +
-            '  padding: 7px 2px; font-size: 12px; border: 1px solid #e5e9ef; border-radius: 6px;' +
+            '  padding: 7px 2px; font-size: 11px; border: 1px solid #e5e9ef; border-radius: 6px;' +
             '  background: #fff; cursor: pointer; white-space: nowrap;' +
             '  text-align: center; box-sizing: border-box; transition: 0.15s;' +
             '}' +
@@ -266,7 +267,7 @@
             '#thief-book-div .tb-item:hover { background: #f5f9ff !important; }' +
             '#thief-book-div .tb-item-main { min-width: 0 !important; flex: 1 !important; }' +
             '#thief-book-div .tb-item-name {' +
-            '  font-size: 13px !important; font-weight: 500 !important; color: #222 !important; overflow: hidden !important;' +
+            '  font-size: 12px !important; font-weight: 500 !important; color: #222 !important; overflow: hidden !important;' +
             '  text-overflow: ellipsis !important; white-space: nowrap !important;' +
             '}' +
             '#thief-book-div .tb-item-sub { font-size: 11px !important; color: #999 !important; margin-top: 3px !important; }' +
@@ -298,7 +299,7 @@
             '}' +
             '#thief-book-div .tb-sub-back {' +
             '  cursor: pointer !important; padding: 3px 10px !important; border: 1px solid #dfe4eb !important;' +
-            '  border-radius: 5px !important; background: #fff !important; font-size: 13px !important; color: #374151 !important;' +
+            '  border-radius: 5px !important; background: #fff !important; font-size: 12px !important; color: #374151 !important;' +
             '}' +
             '#thief-book-div .tb-sub-back:hover { border-color: #409eff !important; color: #1677d2 !important; background: #f0f6ff !important; }' +
             // 细滚动条，避免占用面板宽度
@@ -306,23 +307,25 @@
             '.thief-book-settings-area::-webkit-scrollbar-thumb, .tb-subpanel::-webkit-scrollbar-thumb { background: #d3dae3; border-radius: 3px; }' +
             '.thief-book-settings-area::-webkit-scrollbar-track, .tb-subpanel::-webkit-scrollbar-track { background: transparent; }' +
             '.tb-chapbar { display: flex; align-items: center; gap: 6px; margin: 3px 0 6px; }' +
-            '.tb-chap-btn { padding: 5px 10px; font-size: 13px; border: 1px solid #dfe4eb; border-radius: 5px; background:#fff; cursor:pointer; flex:0 0 auto; transition:0.15s; }' +
+            '.tb-chap-btn { padding: 5px 10px; font-size: 12px; border: 1px solid #dfe4eb; border-radius: 5px; background:#fff; cursor:pointer; flex:0 0 auto; transition:0.15s; }' +
             '.tb-chap-btn:hover { background:#eef5ff; border-color:#409eff; color:#1677d2; }' +
-            '.tb-chap-name { flex:1; min-width:0; font-size:13px; font-weight:600; color:#374151; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
+            '.tb-chap-name { flex:1; min-width:0; font-size: 12px; font-weight:600; color:#374151; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
             '.tb-jump-row { display:flex; align-items:center; gap:7px; margin-top:2px; }' +
             '.tb-seg { display:inline-flex; flex:0 0 auto; background:#f1f5f9; border:1px solid #e5eaf0; border-radius:6px; padding:2px; gap:2px; }' +
-            '.tb-seg-btn { padding:3px 9px; font-size:12px; color:#64748b; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
+            '.tb-seg-btn { padding:3px 9px; font-size: 11px; color:#64748b; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
             '.tb-seg-btn:hover { color:#1677d2; }' +
             '.tb-seg-btn.active { background:#409eff; color:#fff; font-weight:600; box-shadow:0 1px 3px rgba(46,142,240,0.35); }' +
-            '.tb-jump-input { width:56px; height:26px; border:1px solid #dfe4eb; border-radius:5px; padding:0 6px; font-size:13px; box-sizing:border-box; }' +
-            '.tb-jump-unit { font-size:12px; color:#888; }' +
-            '.tb-jump-confirm { padding:5px 12px; font-size:13px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
+            '.tb-jump-input { width:56px; height:26px; border:1px solid #dfe4eb; border-radius:5px; padding:0 6px; font-size: 12px; box-sizing:border-box; }' +
+            '.tb-jump-unit { font-size: 11px; color:#888; }' +
+            '.tb-jump-confirm { padding:5px 12px; font-size: 12px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
             '.tb-jump-confirm:hover { background:#1f7fe0; }' +
             '#thief-book-div .tb-toc-search { display:flex; align-items:center; gap:6px; padding:6px 8px; position:sticky; top:0; z-index:1; background:#f8fafc; border-bottom:1px solid #e9edf2; }' +
-            '#thief-book-div .tb-toc-search input { flex:1; height:28px; border:1px solid #dfe4eb; border-radius:5px; padding:0 8px; font-size:13px; box-sizing:border-box; outline:none; }' +
+            '#thief-book-div .tb-toc-search input { flex:1; height:28px; border:1px solid #dfe4eb; border-radius:5px; padding:0 8px; font-size: 12px; box-sizing:border-box; outline:none; }' +
             '#thief-book-div .tb-toc-search input:focus { border-color:#409eff; }' +
-            '#thief-book-div .tb-toc-search .tb-toc-count { font-size:12px; color:#94a3b8; white-space:nowrap; }' +
-            '#thief-book-div .tb-toc-vol { display:flex; align-items:center; gap:5px; padding:7px 10px; background:#f1f5f9; font-weight:700; font-size:13px; color:#334155; cursor:pointer; border-bottom:1px solid #e6ebf1; }' +
+            '#thief-book-div .tb-toc-search .tb-toc-locate { font-size: 11px; color:#1677d2; background:#eaf3ff; border:1px solid #cfe3fb; border-radius:5px; padding:3px 7px; cursor:pointer; white-space:nowrap; flex:0 0 auto; }' +
+            '#thief-book-div .tb-toc-search .tb-toc-locate:hover { background:#d8eaff; }' +
+            '#thief-book-div .tb-toc-search .tb-toc-count { font-size: 11px; color:#94a3b8; white-space:nowrap; }' +
+            '#thief-book-div .tb-toc-vol { display:flex; align-items:center; gap:5px; padding:7px 10px; background:#f1f5f9; font-weight:700; font-size: 12px; color:#334155; cursor:pointer; border-bottom:1px solid #e6ebf1; }' +
             '#thief-book-div .tb-toc-vol .tb-vol-arrow { font-size:10px; color:#94a3b8; transition:transform 0.15s; }' +
             '#thief-book-div .tb-toc-vol.collapsed .tb-vol-arrow { transform:rotate(-90deg); }' +
             '#thief-book-div .tb-toc-item.cur { background:#e6f2ff !important; color:#1677d2; font-weight:600; border-left:3px solid #409eff; }' +
@@ -333,8 +336,8 @@
             '  transition:opacity 0.2s, transform 0.2s; white-space:nowrap; max-width:90vw; overflow:hidden; text-overflow:ellipsis;' +
             '  font-family:-apple-system,"Microsoft YaHei",Arial,sans-serif; }' +
             '.tb-toast.tb-toast-show { opacity:1; transform:translateX(-50%) translateY(0); }' +
-            '.tb-help-line { padding:7px 2px; font-size:13px; color:#444; line-height:1.7; border-bottom:1px dashed #e8e8e8; }' +
-            '.tb-help-k { display:inline-block; padding:1px 6px; background:#eef2f7; border:1px solid #d8dee8; border-radius:3px; font-size:12px; color:#333; }' +
+            '.tb-help-line { padding:7px 2px; font-size: 12px; color:#444; line-height:1.7; border-bottom:1px dashed #e8e8e8; }' +
+            '.tb-help-k { display:inline-block; padding:1px 6px; background:#eef2f7; border:1px solid #d8dee8; border-radius:3px; font-size: 11px; color:#333; }' +
             '#thief-book-searchbox {' +
             '  border: 1px solid #888; display: none; width: 320px; height: 130px;' +
             '  position: fixed; margin: auto; top: 0; left: 0; bottom: 0; right: 0;' +
@@ -1302,7 +1305,7 @@
             // 顶部导出栏
             let bar = document.createElement('div');
             bar.className = 'tb-toc-search';
-            bar.innerHTML = '<span style="flex:1;font-size:13px;color:#64748b">共 ' + bms.length + ' 个书签</span>' +
+            bar.innerHTML = '<span style="flex:1;font-size:12px;color:#64748b">共 ' + bms.length + ' 个书签</span>' +
                 '<span id="thief-book-exportBm" class="tb-chap-btn" title="导出全部书签为 txt">⬇ 导出</span>';
             panel.appendChild(bar);
             bar.querySelector('#thief-book-exportBm').addEventListener('click', function(e){
@@ -1420,14 +1423,16 @@
                 panel.innerHTML = '<div class="tb-empty">未识别到章节标题<br>支持「第X章/回/节」「序章」「Chapter N」等格式<br>EPUB 会自动读取自带目录</div>';
                 return;
             }
-            // 搜索栏
+            // 搜索栏 + 定位当前章按钮
             let bar = document.createElement('div');
             bar.className = 'tb-toc-search';
             bar.innerHTML = '<input type="text" placeholder="搜索章节标题…">' +
+                '<span class="tb-toc-locate" title="定位到当前阅读章节">🎯 定位当前</span>' +
                 '<span class="tb-toc-count">共 ' + items.length + ' 章</span>';
             panel.appendChild(bar);
             let input = bar.querySelector('input');
             let countEl = bar.querySelector('.tb-toc-count');
+            let locateBtn = bar.querySelector('.tb-toc-locate');
 
             // 当前章索引（用于高亮与自动定位）
             let curIdx = currentChapterIndex();
@@ -1458,9 +1463,12 @@
                 countEl.textContent = (q ? '匹配 ' + shown + ' 章' : '共 ' + items.length + ' 章');
             }
 
+            // 卷标题判定：以「第X卷/部/篇」开头，且不含章/回/节编号（「第三卷 …第一百四十一章」是章节而非卷）
+            const CHAP_NO_RE = /第[零〇一二三四五六七八九十百千万两0-9]+[章节回]/;
+            function isVolTitle(t) { return VOL_RE.test(t) && !CHAP_NO_RE.test(t); }
             let curVol = '';
             items.forEach(function(it, idx){
-                if (VOL_RE.test(it.title)) {
+                if (isVolTitle(it.title)) {
                     curVol = it.title;
                     let vol = document.createElement('div');
                     vol.className = 'tb-toc-vol' + (collapsedVols.has(it.title) ? ' collapsed' : '');
@@ -1474,6 +1482,7 @@
                     });
                     panel.appendChild(vol);
                     built.push({ el: vol, title: it.title, isVol: true });
+                    return; // 卷头只作分组标题，不再重复渲染为章节行
                 }
                 let div = document.createElement('div');
                 div.className = 'tb-item' + (it.title === curTitle ? ' tb-toc-item cur' : '');
@@ -1489,11 +1498,19 @@
                 built.push({ el: div, title: it.title, volTitle: curVol, isVol: false });
             });
             input.addEventListener('input', function(){ firstMatchEl = null; applyFilter(); });
-            // 自动定位到当前章节
-            let target = curEl || firstMatchEl;
-            if (target && target.scrollIntoView) {
-                try { target.scrollIntoView({ block: 'center' }); } catch(e) {}
+            function locateCurrent(){
+                input.value = '';
+                collapsedVols.clear();
+                built.forEach(function(b){ if (b.isVol) b.el.classList.remove('collapsed'); });
+                applyFilter();
+                let target = curEl || firstMatchEl;
+                if (target && target.scrollIntoView) {
+                    try { target.scrollIntoView({ block: 'center' }); } catch(e) {}
+                }
             }
+            locateBtn.addEventListener('click', locateCurrent);
+            // 自动定位到当前章节
+            locateCurrent();
         }
         // ---------- 使用说明（二级页面） ----------
         function renderHelp(panel) {
@@ -1508,7 +1525,7 @@
                 ['关闭二级页面 / 弹窗', 'Esc 或点「‹ 返回」'],
                 ['上一章 / 下一章', '阅读区「◀ / ▶」按钮'],
                 ['按百分比 / 章节跳转', '选模式、输入数值后点「跳转」确认'],
-                ['目录搜索 / 折叠卷', '目录页顶部搜索框，点卷标题折叠'],
+                ['目录搜索 / 折叠卷 / 定位当前', '目录页搜索框、点卷标题折叠、点「定位当前」回当前章'],
                 ['导出书签', '书签页点「⬇ 导出」'],
                 ['失焦自动暂停', '切标签/窗口暂停翻页与朗读（可关）']
             ];
@@ -1759,6 +1776,24 @@
         }
         function decodeWithCoder(buffer, coder) {
             return new TextDecoder(normCoder(coder)).decode(buffer);
+        }
+        // 判定解码结果是否为乱码（采样前 64KB）：替换符过多，或高频常用字占比极低且缺乏句末标点
+        // 用它避免误切到 big5 / utf-8 导致满屏乱码、缓存污染与阅读体验崩坏
+        function looksGarbled(text) {
+            const sample = text.slice(0, 65536);
+            if (!sample) return true;
+            let cjk = 0, bad = 0, common = 0, punct = 0;
+            for (let i = 0; i < sample.length; i++) {
+                let c = sample.charCodeAt(i);
+                if (c >= 0x4E00 && c <= 0x9FFF) {
+                    cjk++;
+                    if (COMMON_HANZI.has(sample[i])) common++;
+                } else if (c === 0xFFFD) bad++;
+                else if (c === 0x3002 || c === 0xFF01 || c === 0xFF1F || c === 0x002E || c === 0x0021 || c === 0x003F || c === 0x2026 || c === 0xFF0C || c === 0x3001) punct++;
+            }
+            if (bad / sample.length > 0.05) return true; // 大量替换符
+            if (cjk > 1000 && (common / cjk < 0.08) && (punct / cjk < 0.01)) return true; // 伪合法乱码（如 big5 解 GBK）
+            return false;
         }
 
         function loadTxt(file, keepProgress, md5, forceCoder) {
@@ -2023,7 +2058,9 @@
                 let bad = (p.match(/[\uFFFD\x00-\x08\x0B\x0C\x0E-\x1F]/g) || []).length;
                 if (bad / p.length > 0.3) continue;
                 let prev = out[out.length - 1];
-                if (prev && !END_PUNCT.test(prev) && !HEAD.test(p) && !HEAD.test(prev)) {
+                // 合并上限：单段超过 800 字不再合并，避免误解码(如 big5 解 GBK)时句末标点缺失
+                // 导致全篇并成一行 O(n²) 卡死，也避免只剩 1 行而无法翻页(显示 END)
+                if (prev && prev.length < 800 && !END_PUNCT.test(prev) && !HEAD.test(p) && !HEAD.test(prev)) {
                     // 上一段未以句末标点结尾，且本行不是章节标题 → 属于被折断的同一段
                     let join = (/[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(p)) ? ' ' : '';
                     out[out.length - 1] = prev + join + p;
@@ -2144,8 +2181,7 @@
                 if(typeof line === 'undefined') line = "";
                 // 清除行内/行尾换行符，避免 white-space:pre 下被 height:20px 裁掉后半段
                 line = line.replace(/[\r\n]+/g, '');
-
-                if (line.length < lineLength) line += '　'.repeat(lineLength - line.length);
+                // 不再用全角空格补齐到行宽：背景条贴合实际文字，避免右侧大片空白
 
                 let currentPer = 0;
                 if(lines.length > 1) {
@@ -2280,22 +2316,35 @@
         function redecodeCurrent(newCoder) {
             if (!currentFileBuffer) return false;
             if (redecoding) return true; // 切换进行中，忽略重复点击
-            fileCoder = normCoder(newCoder);
-            GM_setValue("thief-book-encoder", fileCoder);
-            $('thief-book-currentcoder').innerText = fileCoder;
-            showToast('正在切换编码为 ' + fileCoder + '…');
+            let prevCoder = fileCoder;
+            let target = normCoder(newCoder);
+            showToast('正在切换编码为 ' + target + '…');
             redecoding = true;
             // 先让浏览器渲染提示，再执行重解码与重排
             setTimeout(function(){
+                let decoded, garbled = false;
                 try {
-                    text = decodeWithCoder(currentFileBuffer, fileCoder);
-                    parseText(true);
-                    showToast('编码已强制切换为 ' + fileCoder);
+                    decoded = decodeWithCoder(currentFileBuffer, target);
+                    garbled = looksGarbled(decoded);
                 } catch(e) {
                     redecoding = false;
                     showToast('编码切换失败：' + (e && e.message));
                     return;
                 }
+                // 解码为乱码：保持原编码，不污染全文缓存，明确告知用户
+                if (garbled) {
+                    fileCoder = prevCoder;
+                    $('thief-book-currentcoder').innerText = fileCoder;
+                    redecoding = false;
+                    showToast('「' + target + '」解码为乱码，已保持 ' + fileCoder);
+                    return;
+                }
+                fileCoder = target;
+                text = decoded;
+                GM_setValue("thief-book-encoder", fileCoder);
+                $('thief-book-currentcoder').innerText = fileCoder;
+                parseText(true);
+                showToast('编码已强制切换为 ' + fileCoder);
                 // 6MB+ 全文缓存延后写盘，不阻塞阅读刷新
                 setTimeout(function(){
                     try {
@@ -2319,35 +2368,47 @@
             if (toastTimer) clearTimeout(toastTimer);
             toastTimer = setTimeout(function(){ el.classList.remove('tb-toast-show'); }, 2200);
         }
-        // 点击编码标签：强制轮换候选编码（utf-8 → gb18030 → big5）
+        // 找出除当前编码外，解码不乱码的下一个候选编码；无则返回 null
+        function nextValidCoder(buffer, cur) {
+            let start = CODER_LIST.indexOf(normCoder(cur));
+            for (let step = 1; step <= CODER_LIST.length; step++) {
+                let cand = CODER_LIST[(start + step) % CODER_LIST.length];
+                if (cand === normCoder(cur)) continue;
+                try { if (!looksGarbled(decodeWithCoder(buffer, cand))) return cand; }
+                catch(e) {}
+            }
+            return null;
+        }
+        // 点击编码标签：轮换到下一个「解码不乱码」的候选编码，跳过无效候选（如 gb18030 书的 big5）
         function tryFileCoder(){
-            let i = CODER_LIST.indexOf(normCoder(fileCoder)) + 1;
-            if (i >= CODER_LIST.length) i = 0;
-            let next = CODER_LIST[i];
-            if (redecodeCurrent(next)) return;
-            // 没有原始字节（旧缓存书 / EPUB）：记住目标编码，请用户重选原文件强制解码
             if (/\.epub$/i.test(currentBookName)) {
                 showToast('EPUB 为 UTF-8 文本，无需切换编码');
                 return;
             }
-            if (currentBookName) {
-                let bk = currentBookName;
-                // 书架秒开时 raw 可能正在异步解压，稍候重取一次即可秒切
-                getBookRaw(bk).then(function(buf){
-                    if (currentBookName !== bk || !buf) return;
-                    currentFileBuffer = buf;
-                    redecodeCurrent(next);
-                });
-                // 若确实没有 raw（旧缓存书），再提示重选原文件兜底
-                setTimeout(function(){
-                    if (currentBookName !== bk || fileCoder === next || pendingForceCoder) return;
-                    pendingForceCoder = next;
-                    showToast('已选择「' + next + '」，请在弹窗中重选原 .txt 以强制切换');
-                    $('thief-book-selectFile').click();
-                }, 400);
-            } else {
-                showToast('请先打开一本书');
+            let next = currentFileBuffer ? nextValidCoder(currentFileBuffer, fileCoder) : null;
+            if (currentFileBuffer) {
+                if (next) { redecodeCurrent(next); return; }
+                showToast('当前已是最佳编码「' + fileCoder + '」，无需切换');
+                return;
             }
+            // 无内存原始字节（书架秒开 / 旧缓存书）
+            if (!currentBookName) { showToast('请先打开一本书'); return; }
+            let bk = currentBookName;
+            // 先尝试异步恢复 gzip 原始字节，恢复后即可秒切，无需弹窗
+            getBookRaw(bk).then(function(buf){
+                if (currentBookName !== bk || !buf) return;
+                currentFileBuffer = buf;
+                let cand = nextValidCoder(buf, fileCoder);
+                if (cand) redecodeCurrent(cand);
+                else showToast('当前已是最佳编码「' + fileCoder + '」，无需切换');
+            });
+            // 确实没有 raw 的旧缓存书：提示重选原文件兜底
+            setTimeout(function(){
+                if (currentBookName !== bk || currentFileBuffer || pendingForceCoder) return;
+                pendingForceCoder = CODER_LIST[(CODER_LIST.indexOf(normCoder(fileCoder)) + 1) % CODER_LIST.length];
+                showToast('未缓存原始字节，请在弹窗中重选原 .txt 以强制切换编码');
+                $('thief-book-selectFile').click();
+            }, 400);
         }
 
         // ---------- 失焦自动暂停 + 进度落盘兜底 ----------
