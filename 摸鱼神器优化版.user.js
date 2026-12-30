@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.7.0
+// @version                   4.8.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -35,6 +35,12 @@
         let maxLines = parseInt(GM_getValue("thief-book-max-lines", 1));
         if (![1, 2, 3].includes(maxLines)) maxLines = 1; // 最多三行阅读
         let pointer = 0;
+        // 显示游标：printLine 从 displayOffset（cleanText 字符偏移）起切 maxLines 行，
+        // 并把实际切完的终点记到 displayEnd。翻页按 displayEnd 推进，与 lines[] 解耦，
+        // 彻底避免「首行扣进度前缀导致显示层比 lines[] 少字 → 翻页丢字」。
+        let displayOffset = 0;
+        let displayEnd = 0;
+        let displayStack = []; // 回退历史（每次前进压入旧 displayOffset）
         let keyNextLine = 'Period';
         let keyPreLine = 'Comma';
         let keyHide = 'F1';
@@ -2271,6 +2277,9 @@
 
             if(pointer >= lines.length) pointer = lines.length - 1;
             if(pointer < 0) pointer = 0;
+            // 重排后把显示游标对齐到 pointer 对应行的起点，清空翻页回退历史
+            displayOffset = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : 0;
+            displayStack = [];
 
             printLine();
         }
@@ -2331,6 +2340,7 @@
 
         // 显示层按真实像素宽度从 cleanText 的 offset 起连续切出 count 行
         // 首行可用宽度 firstAvail 需扣除进度前缀，其余行满宽；每行精确填满容器内容区，不截断、不留白
+        // 返回 { lines, end }：end 为实际消费到的字符偏移，供翻页精确衔接（不丢字、不重复）
         function cutDisplayLines(offset, count, firstAvail) {
             ensureMeasureReady();
             let out = [], pos = offset, n = cleanText.length, baseAvail = contentAvailPx();
@@ -2341,20 +2351,22 @@
                 out.push(r.str);
                 pos = r.end;
             }
-            return out;
+            return { lines: out, end: pos };
         }
 
         function nextLine() {
-            if (pointer < lines.length - 1) {
-                pointer = Math.min(pointer + maxLines, lines.length - 1);
-                if(lines.length > 1) progress = pointer / (lines.length - 1);
-            } else{ clearTimer(); }
+            // 按显示层实际切完的终点推进，保证下一页从上一页最后一个字之后接续（不丢字、不重复）
+            if (displayEnd > displayOffset && displayEnd < cleanText.length) {
+                displayStack.push(displayOffset);
+                displayOffset = displayEnd;
+            } else { clearTimer(); }
             printLine(); saveProgress();
         }
         function preLine() {
-            if (pointer > 0) {
-                pointer = Math.max(pointer - maxLines, 0);
-                if(lines.length > 1) progress = pointer / (lines.length - 1);
+            if (displayStack.length > 0) {
+                displayOffset = displayStack.pop();
+            } else {
+                displayOffset = 0;
             }
             printLine(); saveProgress();
         }
@@ -2388,18 +2400,24 @@
 
             $('thief-book-lineBox').innerHTML = '';
 
+            // 保证显示游标在合法范围内，并把 pointer 同步为显示起点对应的行（供进度/目录/书签/顶部栏定位）
+            if (displayOffset >= cleanText.length) displayOffset = Math.max(0, cleanText.length - 1);
+            if (displayOffset < 0) displayOffset = 0;
+            pointer = offsetToLine(displayOffset);
             if(pointer >= lines.length) pointer = lines.length - 1;
             if(pointer < 0) pointer = 0;
+            if (lines.length > 1) progress = pointer / (lines.length - 1);
 
             // 显示层按真实像素宽度连续切行：首行扣进度前缀宽，其余行满宽
-            // 从 lineStarts[pointer] 起算，保证进度/目录/书签定位仍以 lines[] 为准
+            // 从 displayOffset 起算、记录实际终点 displayEnd，翻页按终点推进，杜绝丢字
             let currentPer = lines.length > 1 ? (pointer / (lines.length - 1)) * 100 : 0;
             let prefix = showLineProgress
-                ? ((pointer === lines.length - 1) ? 'End' : (currentPer.toFixed(1) + '%')) + ' | '
+                ? ((pointer >= lines.length - 1) ? 'End' : (currentPer.toFixed(1) + '%')) + ' | '
                 : '';
             let firstAvail = Math.max(contentAvailPx() - textPixelWidth(prefix), fontSizeVal * 4);
-            let startOffset = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : 0;
-            let dispLines = cutDisplayLines(startOffset, maxLines, firstAvail);
+            let res = cutDisplayLines(displayOffset, maxLines, firstAvail);
+            displayEnd = res.end;
+            let dispLines = res.lines;
             for (let k = 0; k < dispLines.length; k++) {
                 createLine(dispLines[k], k === 0 ? prefix : '');
             }
@@ -2457,7 +2475,11 @@
 
         function gotoLine(intLine){
             pointer = intLine;
+            if (pointer >= lines.length) pointer = lines.length - 1;
+            if (pointer < 0) pointer = 0;
             if(lines.length > 1) progress = pointer / (lines.length - 1);
+            displayOffset = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : 0;
+            displayStack = [];
             printLine();
             saveProgress();
         }
