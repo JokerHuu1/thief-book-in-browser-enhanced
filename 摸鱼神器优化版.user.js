@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.4.0
+// @version                   3.5.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -29,9 +29,9 @@
     (function() {
         let text = '点左下角打开设置，选择小说开始阅读';
         let lines = [];
-        let lineLength = parseInt(GM_getValue("thief-book-linelength", 40)); // 每行字数（切行用，与显示宽度解耦）
         let lineWidthPx = parseInt(GM_getValue("thief-book-line-width-px", 600)); // 阅读行固定像素宽度
         if (isNaN(lineWidthPx) || lineWidthPx < 120) lineWidthPx = 600;
+        let lineLength = 40; // 每行字数，由固定行宽 px 与字号自动推算（不允许单独设置）
         let maxLines = parseInt(GM_getValue("thief-book-max-lines", 1));
         if (![1, 2, 3].includes(maxLines)) maxLines = 1; // 最多三行阅读
         let pointer = 0;
@@ -60,6 +60,13 @@
         let floatOpacityVal = parseFloat(GM_getValue("thief-book-float-opacity", 0.55)); // 悬浮窗透明度
         let customColor = GM_getValue("thief-book-custom-color", "#2b2b2b");
         let fontSizeVal = parseInt(GM_getValue("thief-book-font-size-val", 12));
+        // 每行字数自动适应：固定行宽 px ÷ 字号 px（中文约等宽），扣除进度前缀与内边距预留
+        function recalcLineLength() {
+            let prefixReserve = Math.ceil(fontSizeVal * 5.5); // 「100.0% | 」约 5.5 个全角字宽
+            let usable = Math.max(lineWidthPx - prefixReserve - 10, fontSizeVal * 5);
+            lineLength = Math.max(5, Math.floor(usable / fontSizeVal));
+        }
+        recalcLineLength();
         let customFont = GM_getValue("thief-book-font-family", 'Arial, "Microsoft YaHei", sans-serif');
         // 文字底色
         let textBgEnabled = !!GM_getValue("thief-book-textbg-enabled", true);
@@ -324,7 +331,7 @@
             '.tb-jump-unit { font-size: 11px; color:#888; }' +
             '.tb-jump-confirm { padding:5px 12px; font-size: 12px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
             '.tb-jump-confirm:hover { background:#1f7fe0; }' +
-            '#thief-book-div .tb-toc-search { display:flex; align-items:center; gap:6px; padding:6px 8px; position:sticky; top:0; z-index:1; background:#f8fafc; border-bottom:1px solid #e9edf2; }' +
+            '#thief-book-div .tb-toc-search { display:flex; align-items:center; gap:6px; padding:6px 8px; position:sticky; top:38px; z-index:3; background:#f8fafc; border-bottom:1px solid #e9edf2; }' +
             '#thief-book-div .tb-toc-search input { flex:1; height:28px; border:1px solid #dfe4eb; border-radius:5px; padding:0 8px; font-size: 12px; box-sizing:border-box; outline:none; }' +
             '#thief-book-div .tb-toc-search input:focus { border-color:#409eff; }' +
             '#thief-book-div .tb-toc-search .tb-toc-locate { font-size: 11px; color:#1677d2; background:#eaf3ff; border:1px solid #cfe3fb; border-radius:5px; padding:3px 7px; cursor:pointer; white-space:nowrap; flex:0 0 auto; }' +
@@ -436,11 +443,6 @@
             '        <span class="tb-seg-btn" data-mode="chap" title="按章节序号跳转">章节</span>\n' +
             '      </span>\n' +
             '      <span id="thief-book-jumpConfirm" class="tb-jump-confirm">跳转</span>\n' +
-            '    </div>\n' +
-            '    <div class="tb-row">\n' +
-            '      <span class="tb-label">每行字数</span>\n' +
-            '      <input id="thief-book-lineLengthSlider" class="tb-slider" type="range" min="5" max="150" value="' + lineLength + '">\n' +
-            '      <span id="thief-book-lineLengthText" class="tb-val">' + lineLength + '</span>\n' +
             '    </div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">行宽</span>\n' +
@@ -749,35 +751,35 @@
             GM_setValue("thief-book-timer-interval", timerInterval);
             if (timer) { clearTimer(); startTimer(); } // 翻页中实时生效
         });
+        // 行宽/字号变化时：重算每行字数并按字符锚点重排，保持停在同一段文字
+        function reflowForLayout() {
+            recalcLineLength();
+            if (bookmode) {
+                let anchor = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : undefined;
+                parseText(true, anchor);
+            }
+        }
         $('thief-book-increaseFontsize').addEventListener('click', function(){
             fontSizeVal = Math.min(60, fontSizeVal + 1);
             document.documentElement.style.setProperty("--thief-book-font-size", fontSizeVal + "px");
             $('thief-book-fontSizeText').innerText = fontSizeVal;
             GM_setValue("thief-book-font-size-val", fontSizeVal);
+            reflowForLayout();
         });
         $('thief-book-decreaseFontsize').addEventListener('click', function(){
             fontSizeVal = Math.max(6, fontSizeVal - 1);
             document.documentElement.style.setProperty("--thief-book-font-size", fontSizeVal + "px");
             $('thief-book-fontSizeText').innerText = fontSizeVal;
             GM_setValue("thief-book-font-size-val", fontSizeVal);
+            reflowForLayout();
         });
-        $('thief-book-lineLengthSlider').addEventListener('input', function(){
-            lineLength = parseInt(this.value);
-            $('thief-book-lineLengthText').innerText = lineLength;
-            GM_setValue("thief-book-linelength", lineLength);
-            if (bookmode) {
-                saveShelfField('lineLength', lineLength);
-            }
-            // 记录当前行的字符偏移锚点，重排后定位到同一段文字
-            let anchor = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : undefined;
-            parseText(true, anchor);
-        });
-        // 阅读行固定像素宽度（与每行字数、字号解耦），实时生效
+        // 阅读行固定像素宽度（每行字数随之自动适应），实时生效
         $('thief-book-lineWidthSlider').addEventListener('input', function(){
             lineWidthPx = parseInt(this.value);
             $('thief-book-lineWidthText').innerText = lineWidthPx + 'px';
             applyLineWidth();
             GM_setValue("thief-book-line-width-px", lineWidthPx);
+            reflowForLayout();
         });
 
         // 显示行数（1~3 行）
@@ -1172,12 +1174,9 @@
             getBookRaw(name).then(function(buf){ if (currentBookName === name) currentFileBuffer = buf; });
             epubToc = entry.toc || null;
             fileCoder = /\.epub$/i.test(name) ? 'utf-8' : normCoder(entry.coder || fileCoder);
-            lineLength = entry.lineLength || lineLength;
+            recalcLineLength(); // 字数由当前行宽与字号自动适应
             progress = entry.progress || 0;
             setCoderSelect(fileCoder);
-            $('thief-book-lineLengthSlider').value = lineLength;
-            $('thief-book-lineLengthText').innerText = lineLength;
-            paintSlider($('thief-book-lineLengthSlider'));
             applyLineWidth();
             bookmode = true;
             document.getElementById('thief-book-settings').classList.add('thief-book-semi-hide');
@@ -1277,7 +1276,7 @@
                        text: info.text, pct: info.pct, time: new Date().toLocaleTimeString() });
             allBookmarks[currentBookName] = bms;
             GM_setValue("thief-book-manual-bookmarks", allBookmarks);
-            alert("书签已添加: " + (info.chap ? info.chap + ' · ' : '') + info.text);
+            showToast('🔖 书签已添加' + (info.chap ? '：' + info.chap : ''));
         }
         function removeBookmark(index) {
             if(!bookmode) return;
@@ -1364,7 +1363,7 @@
                        text: info.text, pct: info.pct, time: new Date().toLocaleTimeString() });
             allBookmarks[currentBookName] = bms;
             GM_setValue("thief-book-manual-bookmarks", allBookmarks);
-            alert("🔖 书签已添加: " + (info.chap ? info.chap + ' · ' : '') + info.text);
+            showToast('🔖 书签已添加' + (info.chap ? '：' + info.chap : ''));
         }
 
         // ---------- 自动解析目录 ----------
@@ -1444,6 +1443,9 @@
             // 搜索栏 + 定位当前章按钮
             let bar = document.createElement('div');
             bar.className = 'tb-toc-search';
+            // 置顶在返回栏(.tb-subbar)正下方，随目录滚动始终可见
+            let subbar = $('thief-book-subpanel') ? $('thief-book-subpanel').querySelector('.tb-subbar') : null;
+            if (subbar && subbar.offsetHeight) bar.style.top = subbar.offsetHeight + 'px';
             bar.innerHTML = '<input type="text" placeholder="搜索章节标题…">' +
                 '<span class="tb-toc-locate" title="定位到当前阅读章节">🎯 定位当前</span>' +
                 '<span class="tb-toc-count">共 ' + items.length + ' 章</span>';
@@ -1470,7 +1472,8 @@
                 built.forEach(function(b){
                     let vis;
                     if (b.isVol) {
-                        vis = q ? !!volHasHit[b.title] : !collapsedVols.has(b.title);
+                        // 卷头始终显示（折叠时仅隐藏其下章节，否则整个卷消失无法再展开）
+                        vis = q ? !!volHasHit[b.title] : true;
                     } else {
                         let hit = !q || b.title.toLowerCase().includes(q);
                         vis = hit && (q ? true : !collapsedVols.has(b.volTitle));
@@ -1714,17 +1717,14 @@
                     keepProgress = true;
                     // 编码以打开时的内容自动识别为准；强制切换时保留用户指定编码
                     if (!forceCoder && entry.coder) fileCoder = entry.coder;
-                    if (entry.lineLength) lineLength = entry.lineLength;
                 } else if (GM_getValue("thief-book-bookname", "") === currentBookName) {
                     progress = parseFloat(GM_getValue("thief-book-progress", 0));
                     keepProgress = true;
                 } else {
                     progress = 0;
                 }
+                recalcLineLength(); // 字数由当前行宽与字号自动适应
                 setCoderSelect(fileCoder);
-                $('thief-book-lineLengthSlider').value = lineLength;
-                $('thief-book-lineLengthText').innerText = lineLength;
-                paintSlider($('thief-book-lineLengthSlider'));
                 applyLineWidth();
                 GM_setValue("thief-book-bookname", currentBookName);
                 bookmode = true;
