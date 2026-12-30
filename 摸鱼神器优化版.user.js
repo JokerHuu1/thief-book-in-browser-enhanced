@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.1.0
+// @version                   3.2.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -27,7 +27,7 @@
     'use strict';
 
     (function() {
-        let text = '请打开文件 (.txt / .epub)\nF1:唤醒/隐藏 | 悬浮1.2秒或点击左下角:设置';
+        let text = '点左下角打开设置，选择小说开始阅读';
         let lines = [];
         let lineLength = parseInt(GM_getValue("thief-book-linelength", 40));
         let maxLines = parseInt(GM_getValue("thief-book-max-lines", 1));
@@ -75,7 +75,7 @@
         // 全文单独存 GM 键 "thief-book-content#<书名>"，与进度元数据分离，避免翻页时反复写入大文本
         // 混合模式：≤30MB 存全文可秒开；>30MB 只存 MD5 指纹+进度，打开时选文件校验续读
         const FULL_TEXT_LIMIT = 30 * 1024 * 1024; // 30MB 全文缓存阈值
-        const RAW_BUFFER_LIMIT = 30 * 1024 * 1024; // 原始字节缓存阈值（与全文一致，确保能秒开的书都能强制切换编码）
+        const RAW_BUFFER_LIMIT = 15 * 1024 * 1024; // 原始字节缓存阈值（gzip 压缩后异步写盘，≤15MB 的书都能秒切编码不弹窗）
         let shelf = GM_getValue("thief-book-shelf", {});
         let pendingBookName = ""; // 从书架点击大书后，等待用户重选文件匹配
         let pendingForceCoder = ""; // 强制切换编码时，等待用户重选文件后按此编码解码
@@ -314,8 +314,6 @@
             '.tb-seg-btn { padding:3px 9px; font-size:12px; color:#64748b; border-radius:4px; cursor:pointer; white-space:nowrap; transition:0.15s; }' +
             '.tb-seg-btn:hover { color:#1677d2; }' +
             '.tb-seg-btn.active { background:#409eff; color:#fff; font-weight:600; box-shadow:0 1px 3px rgba(46,142,240,0.35); }' +
-            '.tb-seg-pos { flex: 1; }' +
-            '.tb-seg-pos .tb-seg-btn { flex: 1; padding: 5px 0; }' +
             '.tb-jump-input { width:56px; height:26px; border:1px solid #dfe4eb; border-radius:5px; padding:0 6px; font-size:13px; box-sizing:border-box; }' +
             '.tb-jump-unit { font-size:12px; color:#888; }' +
             '.tb-jump-confirm { padding:5px 12px; font-size:13px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
@@ -444,12 +442,12 @@
             '    </div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">阅读位置</span>\n' +
-            '      <span id="thief-book-linePosSeg" class="tb-seg tb-seg-pos">\n' +
-            '        <span class="tb-seg-btn' + (linePos==='bl'?' active':'') + '" data-pos="bl" title="左下角">左下</span>\n' +
-            '        <span class="tb-seg-btn' + (linePos==='br'?' active':'') + '" data-pos="br" title="右下角">右下</span>\n' +
-            '        <span class="tb-seg-btn' + (linePos==='tl'?' active':'') + '" data-pos="tl" title="左上角">左上</span>\n' +
-            '        <span class="tb-seg-btn' + (linePos==='tr'?' active':'') + '" data-pos="tr" title="右上角">右上</span>\n' +
-            '      </span>\n' +
+            '      <div id="thief-book-linePosSeg" class="tb-line-count">\n' +
+            '        <span class="tb-lc-btn' + (linePos==='bl'?' active':'') + '" data-pos="bl" title="左下角">左下</span>\n' +
+            '        <span class="tb-lc-btn' + (linePos==='br'?' active':'') + '" data-pos="br" title="右下角">右下</span>\n' +
+            '        <span class="tb-lc-btn' + (linePos==='tl'?' active':'') + '" data-pos="tl" title="左上角">左上</span>\n' +
+            '        <span class="tb-lc-btn' + (linePos==='tr'?' active':'') + '" data-pos="tr" title="右上角">右上</span>\n' +
+            '      </div>\n' +
             '    </div>\n' +
             '    <div class="tb-section-title">外观</div>\n' +
             '    <div class="tb-row">\n' +
@@ -496,20 +494,6 @@
             '      <input id="thief-book-timerIntervalSlider" class="tb-slider" type="range" min="300" max="10000" step="100" value="' + timerInterval + '">\n' +
             '      <span id="thief-book-timerIntervalText" class="tb-val">' + (timerInterval / 1000).toFixed(1) + 's</span>\n' +
             '    </div>\n' +
-            '    <div class="tb-tools">\n' +
-            '      <span id="thief-book-timer" class="tb-tool" title="自动翻页 (Enter)">⏱️ 自动翻页</span>\n' +
-            '      <span id="thief-book-toc" class="tb-tool" title="章节目录">📑 目录</span>\n' +
-            '      <span id="thief-book-search" class="tb-tool" title="查找文字">🔍 查找</span>\n' +
-            '      <span id="thief-book-bookmark" class="tb-tool" title="左键查看书签，右键添加">🔖 书签</span>\n' +
-            '      <span id="thief-book-showMouseShortcuts" class="tb-tool" title="开关悬浮快捷键小窗">🎮 悬浮窗</span>\n' +
-            '      <span id="thief-book-speak" class="tb-tool" title="语音朗读">🔊 朗读</span>\n' +
-            '      <span id="thief-book-help" class="tb-tool" title="使用说明与快捷键">📖 使用说明</span>\n' +
-            '    </div>\n' +
-            '    <div class="tb-row" id="thief-book-speakRateRow" style="display:none">\n' +
-            '      <span class="tb-label">朗读语速</span>\n' +
-            '      <input id="thief-book-speakRateSlider" class="tb-slider" type="range" min="0.5" max="2" step="0.1" value="' + speakRateVal + '">\n' +
-            '      <span id="thief-book-speakRateText" class="tb-val">' + speakRateVal.toFixed(1) + 'x</span>\n' +
-            '    </div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">失焦暂停</span>\n' +
             '      <label class="tb-switch" title="切到其他标签页或窗口时自动暂停翻页与朗读">\n' +
@@ -525,6 +509,20 @@
             '        <span class="tb-switch-track"></span>\n' +
             '      </label>\n' +
             '      <span class="tb-switch-desc">合并断行 · 去空行/乱码</span>\n' +
+            '    </div>\n' +
+            '    <div class="tb-tools">\n' +
+            '      <span id="thief-book-timer" class="tb-tool" title="自动翻页 (Enter)">⏱️ 自动翻页</span>\n' +
+            '      <span id="thief-book-toc" class="tb-tool" title="章节目录">📑 目录</span>\n' +
+            '      <span id="thief-book-search" class="tb-tool" title="查找文字">🔍 查找</span>\n' +
+            '      <span id="thief-book-bookmark" class="tb-tool" title="左键查看书签，右键添加">🔖 书签</span>\n' +
+            '      <span id="thief-book-showMouseShortcuts" class="tb-tool" title="开关悬浮快捷键小窗">🎮 悬浮窗</span>\n' +
+            '      <span id="thief-book-speak" class="tb-tool" title="语音朗读">🔊 朗读</span>\n' +
+            '      <span id="thief-book-help" class="tb-tool" title="使用说明与快捷键">📖 使用说明</span>\n' +
+            '    </div>\n' +
+            '    <div class="tb-row" id="thief-book-speakRateRow" style="display:none">\n' +
+            '      <span class="tb-label">朗读语速</span>\n' +
+            '      <input id="thief-book-speakRateSlider" class="tb-slider" type="range" min="0.5" max="2" step="0.1" value="' + speakRateVal + '">\n' +
+            '      <span id="thief-book-speakRateText" class="tb-val">' + speakRateVal.toFixed(1) + 'x</span>\n' +
             '    </div>\n' +
             '    <div class="tb-hint">F1 显隐 · 悬浮1.2秒或点击左下角打开设置</div>\n' +
             '    <div id="thief-book-subpanel" class="tb-subpanel">\n' +
@@ -782,9 +780,9 @@
         });
         highlightLineCount();
 
-        // 阅读位置分段控件
+        // 阅读位置切换器（与显示行数同款独立按钮）
         $('thief-book-linePosSeg').addEventListener('click', function(e){
-            let btn = e.target.closest ? e.target.closest('.tb-seg-btn') : null;
+            let btn = e.target.closest ? e.target.closest('.tb-lc-btn') : null;
             if (!btn) return;
             e.stopPropagation();
             linePos = btn.getAttribute('data-pos');
@@ -973,8 +971,11 @@
             return typeof GM_getValue(contentKey(name), null) === 'string' ||
                    (shelf[name] && typeof shelf[name].content === 'string');
         }
-        // 原始字节缓存：书架秒开时也能强制切换编码重解码（base64 分块编解码，避免栈溢出）
-        function rawKey(name) { return "thief-book-raw#" + name; }
+        // 原始字节缓存：书架秒开时也能强制切换编码重解码
+        // 用 gzip 压缩 + base64 存储，显著缩小体积（中文文本约压缩到 1/2），降低写盘与内存压力
+        // 新键以 #gz 结尾，兼容读取旧版未压缩缓存
+        function rawKey(name) { return "thief-book-raw#gz#" + name; }
+        function rawKeyOld(name) { return "thief-book-raw#" + name; }
         function bufToBase64(buf) {
             let bytes = new Uint8Array(buf), chunks = [], size = 0x8000;
             for (let i = 0; i < bytes.length; i += size) {
@@ -987,17 +988,46 @@
             for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
             return bytes.buffer;
         }
+        function gzipBuf(buf) {
+            if (typeof CompressionStream === 'undefined') return Promise.resolve(null);
+            try {
+                let stream = new Blob([buf]).stream().pipeThrough(new CompressionStream('gzip'));
+                return new Response(stream).arrayBuffer().then(function(out){ return out; }).catch(function(){ return null; });
+            } catch(e) { return Promise.resolve(null); }
+        }
+        function gunzipBuf(buf) {
+            if (typeof DecompressionStream === 'undefined') return Promise.resolve(null);
+            try {
+                let stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+                return new Response(stream).arrayBuffer().then(function(out){ return out; }).catch(function(){ return null; });
+            } catch(e) { return Promise.resolve(null); }
+        }
         function getBookRaw(name) {
             let b64 = GM_getValue(rawKey(name), null);
-            if (typeof b64 !== 'string') return null;
-            try { return base64ToBuf(b64); } catch(e) { return null; }
+            if (typeof b64 === 'string') {
+                // 异步解压，避免同步大解码阻塞
+                return gunzipBuf(base64ToBuf(b64)).then(function(out){ return out || base64ToBuf(b64); });
+            }
+            let old = GM_getValue(rawKeyOld(name), null); // 兼容旧版未压缩缓存
+            if (typeof old === 'string') {
+                try { return Promise.resolve(base64ToBuf(old)); } catch(e) { return Promise.resolve(null); }
+            }
+            return Promise.resolve(null);
         }
         function setBookRaw(name, buf) {
-            if (!buf) return false;
-            try { GM_setValue(rawKey(name), bufToBase64(buf)); return true; }
-            catch(e) { try { GM_deleteValue(rawKey(name)); } catch(_) {} return false; }
+            if (!buf) return Promise.resolve(false);
+            return gzipBuf(buf).then(function(gz){
+                let payload = gz ? bufToBase64(gz) : bufToBase64(buf);
+                // 若压缩后仍存不下（无 gz 标记则回退旧键），逐个尝试
+                let key = gz ? rawKey(name) : rawKeyOld(name);
+                try { GM_setValue(key, payload); return true; }
+                catch(e) { try { GM_deleteValue(key); } catch(_) {} return false; }
+            }).catch(function(){ return false; });
         }
-        function delBookRaw(name) { try { GM_deleteValue(rawKey(name)); } catch(e) {} }
+        function delBookRaw(name) {
+            try { GM_deleteValue(rawKey(name)); } catch(e) {}
+            try { GM_deleteValue(rawKeyOld(name)); } catch(e) {}
+        }
         function persistShelf() {
             try { GM_setValue("thief-book-shelf", shelf); return true; }
             catch(e) {
@@ -1117,7 +1147,8 @@
             currentBookName = name;
             updateBookTitleBar(name);
             text = getBookContent(name);
-            currentFileBuffer = getBookRaw(name); // 恢复原始字节，支持强制切换编码
+            currentFileBuffer = null; // 先清空，异步恢复原始字节，避免切换串书
+            getBookRaw(name).then(function(buf){ if (currentBookName === name) currentFileBuffer = buf; });
             epubToc = entry.toc || null;
             fileCoder = /\.epub$/i.test(name) ? 'utf-8' : normCoder(entry.coder || fileCoder);
             lineLength = entry.lineLength || lineLength;
@@ -1159,7 +1190,7 @@
             panel.innerHTML = '';
             let names = Object.keys(shelf).sort((a,b) => (shelf[b].lastRead||0) - (shelf[a].lastRead||0));
             if(names.length === 0) {
-                panel.innerHTML = '<div class="tb-empty">书架还是空的<br>打开一本 .txt / .epub 小说会自动加入这里</div>';
+                panel.innerHTML = '<div class="tb-empty">书架为空<br>打开的小说会自动收录</div>';
                 return;
             }
             names.forEach(function(name){
@@ -1265,7 +1296,7 @@
             panel.innerHTML = '';
             let bms = allBookmarks[currentBookName];
             if(!bms || bms.length === 0) {
-                panel.innerHTML = '<div class="tb-empty">暂无书签<br>右键点击「书签」按钮或按 Alt+B 添加</div>';
+                panel.innerHTML = '<div class="tb-empty">暂无书签<br>右键「书签」或按 Alt+B 添加</div>';
                 return;
             }
             // 顶部导出栏
@@ -1739,8 +1770,11 @@
                     currentFileBuffer = null;
                     $('thief-book-currentcoder').innerText = 'utf-8'; // EPUB 固定 UTF-8
                     parseText(keepProgress);
-                    addToShelf(text, { md5: md5, size: file.size, large: file.size > FULL_TEXT_LIMIT,
-                        toc: epubToc, title: result.title, author: result.author, cover: result.cover });
+                    // 写盘异步延后，避免同步写入全文阻塞主线程
+                    setTimeout(function(){
+                        addToShelf(text, { md5: md5, size: file.size, large: file.size > FULL_TEXT_LIMIT,
+                            toc: epubToc, title: result.title, author: result.author, cover: result.cover });
+                    }, 0);
                 }).catch(function(err){
                     alert("EPUB 解析失败：" + (err && err.message ? err.message : err));
                 });
@@ -1756,11 +1790,19 @@
                 fileCoder = useCoder;
                 $('thief-book-currentcoder').innerText = fileCoder;
                 text = decodeWithCoder(currentFileBuffer, fileCoder);
-                parseText(keepProgress);
+                parseText(keepProgress); // 先刷新 UI，让用户立即能读
+                if (forceCoder) showToast('已按「' + fileCoder + '」重新解码');
                 let isLarge = file.size > FULL_TEXT_LIMIT;
-                addToShelf(text, { md5: md5, size: file.size, large: isLarge, toc: null });
-                // 缓存原始字节，供书架秒开后强制切换编码（仅 ≤15MB 且已缓存全文的书，避免占用翻倍超限）
-                if (!isLarge && file.size <= RAW_BUFFER_LIMIT && bookHasFull(currentBookName)) setBookRaw(currentBookName, currentFileBuffer);
+                let bk = currentBookName;
+                // 大体积写盘全部异步分阶：先写全文缓存，再单独延后写原始字节，
+                // 避免同步一次写 6.7MB 全文 + 17MB base64 阻塞主线程导致卡死/崩溃
+                setTimeout(function(){
+                    try { addToShelf(text, { md5: md5, size: file.size, large: isLarge, toc: null }); } catch(e) {}
+                    // 原始字节仅小书缓存（≤3MB），大书靠当前内存 currentFileBuffer 会话内自由切换
+                    if (!isLarge && file.size <= RAW_BUFFER_LIMIT && bk === currentBookName && bookHasFull(bk)) {
+                        setTimeout(function(){ try { setBookRaw(bk, currentFileBuffer); } catch(e) {} }, 0);
+                    }
+                }, 0);
             };
             fr.readAsArrayBuffer(file);
         }
@@ -2289,9 +2331,20 @@
                 return;
             }
             if (currentBookName) {
-                pendingForceCoder = next;
-                showToast('已选择「' + next + '」，请在弹窗中重选原 .txt 以强制切换');
-                $('thief-book-selectFile').click();
+                let bk = currentBookName;
+                // 书架秒开时 raw 可能正在异步解压，稍候重取一次即可秒切
+                getBookRaw(bk).then(function(buf){
+                    if (currentBookName !== bk || !buf) return;
+                    currentFileBuffer = buf;
+                    redecodeCurrent(next);
+                });
+                // 若确实没有 raw（旧缓存书），再提示重选原文件兜底
+                setTimeout(function(){
+                    if (currentBookName !== bk || fileCoder === next || pendingForceCoder) return;
+                    pendingForceCoder = next;
+                    showToast('已选择「' + next + '」，请在弹窗中重选原 .txt 以强制切换');
+                    $('thief-book-selectFile').click();
+                }, 400);
             } else {
                 showToast('请先打开一本书');
             }
