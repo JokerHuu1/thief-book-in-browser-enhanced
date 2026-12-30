@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.3.0
+// @version                   4.4.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -127,6 +127,8 @@
         let lineStarts = []; // 每行在 cleanText 中的起始偏移
         let cleanText = "";  // 去掉 \r 的原始文本
         let epubToc = null;  // epub 自带目录 [{offset, title}]
+        let cleanCache = { src: null, out: null }; // 全本智能清理结果缓存（同一 text 只清理一次）
+        let reflowTimer = null; // 行宽拖动重排防抖
 
         // ---------- 样式 ----------
         var newStyle = document.createElement("style");
@@ -835,13 +837,18 @@
             GM_setValue("thief-book-timer-interval", timerInterval);
             if (timer) { clearTimer(); startTimer(); } // 翻页中实时生效
         });
-        // 行宽/字号变化时：重算切行宽度与进度列宽，并按字符锚点重排，保持停在同一段文字
-        function reflowForLayout() {
+        // 行宽/字号变化时：重算切行宽度与进度列宽，按正文指纹锚点重排（停在同一段文字）
+        // immediate=true 用于字号按钮点击；行宽滑块拖动走防抖，避免每个 input 全本重排卡顿
+        function reflowForLayout(immediate) {
             applyLineWidth();
             recalcLineLength();
-            if (bookmode) {
-                let anchor = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : undefined;
-                parseText(true, anchor);
+            if (!bookmode) return;
+            if (reflowTimer) { clearTimeout(reflowTimer); reflowTimer = null; }
+            if (immediate) {
+                parseText(true, getAnchorFingerprint());
+            } else {
+                let fp = getAnchorFingerprint();
+                reflowTimer = setTimeout(function(){ reflowTimer = null; parseText(true, fp); }, 60);
             }
         }
         $('thief-book-increaseFontsize').addEventListener('click', function(){
@@ -849,14 +856,14 @@
             document.documentElement.style.setProperty("--thief-book-font-size", fontSizeVal + "px");
             $('thief-book-fontSizeText').innerText = fontSizeVal;
             GM_setValue("thief-book-font-size-val", fontSizeVal);
-            reflowForLayout();
+            reflowForLayout(true);
         });
         $('thief-book-decreaseFontsize').addEventListener('click', function(){
             fontSizeVal = Math.max(6, fontSizeVal - 1);
             document.documentElement.style.setProperty("--thief-book-font-size", fontSizeVal + "px");
             $('thief-book-fontSizeText').innerText = fontSizeVal;
             GM_setValue("thief-book-font-size-val", fontSizeVal);
-            reflowForLayout();
+            reflowForLayout(true);
         });
         // 阅读行固定像素宽度（每行字数随之自动适应），实时生效
         $('thief-book-lineWidthSlider').addEventListener('input', function(){
@@ -864,7 +871,7 @@
             $('thief-book-lineWidthText').innerText = lineWidthPx + 'px';
             applyLineWidth();
             GM_setValue("thief-book-line-width-px", lineWidthPx);
-            reflowForLayout();
+            reflowForLayout(false);
         });
 
         // 显示行数（1~3 行）
@@ -912,14 +919,12 @@
             pauseOnBlur = this.checked;
             GM_setValue("thief-book-pause-on-blur", pauseOnBlur);
         });
-        // 智能清理开关
+        // 智能清理开关：切换前记录正文指纹，切换后按指纹定位，阅读位置不漂移
         $('thief-book-smartCleanToggle').addEventListener('change', function(){
+            let fp = getAnchorFingerprint();
             smartClean = this.checked;
             GM_setValue("thief-book-smart-clean", smartClean);
-            if (bookmode) {
-                let anchor = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : undefined;
-                parseText(true, anchor);
-            }
+            if (bookmode) parseText(true, fp);
         });
 
         // 阅读行（容器）固定像素宽度
@@ -2162,9 +2167,15 @@
             for (let i = 0; i < paras.length; i++) {
                 let p = paras[i].replace(/^[\u3000 \t]+|[\u3000 \t]+$/g, '');
                 if (!p) continue; // 跳过空行
-                // 乱码行：替换符(U+FFFD)或控制字符占比过高则跳过
-                let bad = (p.match(/[\uFFFD\x00-\x08\x0B\x0C\x0E-\x1F]/g) || []).length;
-                if (bad / p.length > 0.3) continue;
+                // 乱码行：替换符(U+FFFD)或控制字符占比过高则跳过（字符扫描，避免正则+数组分配）
+                let bad = 0, limit = p.length * 0.3;
+                for (let ci = 0; ci < p.length; ci++) {
+                    let cc = p.charCodeAt(ci);
+                    if (cc === 0xFFFD || cc < 9 || (cc > 13 && cc < 32)) {
+                        if (++bad > limit) break;
+                    }
+                }
+                if (bad > limit) continue;
                 let prev = out[out.length - 1];
                 // 合并上限：单段超过 800 字不再合并，避免误解码(如 big5 解 GBK)时句末标点缺失
                 // 导致全篇并成一行 O(n²) 卡死，也避免只剩 1 行而无法翻页(显示 END)
@@ -2178,18 +2189,66 @@
             }
             return out.join('\n');
         }
-        function parseText(keepProgress, anchorChar) {
+        // 智能清理结果缓存：text 未变时避免每次切开关/改行宽都全本清理
+        function getCleanedText() {
+            if (cleanCache.src === text && cleanCache.out !== null) return cleanCache.out;
+            let out = cleanRawText(text);
+            cleanCache = { src: text, out: out };
+            return out;
+        }
+        // 正文内容指纹：从当前行起取一段连续正文（忽略空白/标点），用于跨清理开关/行宽/字号固定阅读位置
+        function getAnchorFingerprint() {
+            if (!bookmode || !cleanText) return '';
+            let pos = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : 0;
+            let start = pos, s = '';
+            for (let k = start; k < cleanText.length && s.length < 32; k++) {
+                let ch = cleanText[k];
+                if (ch === '\n' || ch === '\r' || ch === ' ' || ch === '\u3000' || ch === '\t') continue;
+                s += ch;
+            }
+            return s.length >= 6 ? s.slice(0, 24) : '';
+        }
+        // 在 cleanText 中忽略空白查找正文指纹，返回离 guess 最近的命中字符偏移（找不到返回 -1）
+        // 取「离当前进度最近」而非「首个匹配」，避免重复段落导致定位漂移
+        function findFingerprintOffset(clean, fp, guess) {
+            if (!fp) return -1;
+            let n = fp.length, matched = 0, startPos = -1, best = -1, bestDist = Infinity;
+            let target = (typeof guess === 'number') ? guess : 0;
+            for (let i = 0; i < clean.length; i++) {
+                let c = clean[i];
+                if (c === '\n' || c === '\r' || c === ' ' || c === '\u3000' || c === '\t') continue;
+                if (matched === 0) startPos = i;
+                if (c === fp[matched]) {
+                    if (++matched === n) {
+                        let d = Math.abs(startPos - target);
+                        if (d < bestDist) { bestDist = d; best = startPos; }
+                        matched = 0; startPos = -1;
+                    }
+                } else if (c === fp[0]) {
+                    matched = 1; startPos = i;
+                } else { matched = 0; startPos = -1; }
+            }
+            return best;
+        }
+        function parseText(keepProgress, anchor) {
             tocCache = null;
             if (speaking) stopSpeak();
-            let parsed = parseLines(smartClean ? cleanRawText(text) : text);
+            let fp = (typeof anchor === 'string') ? anchor : '';
+            let anchorChar = (typeof anchor === 'number') ? anchor : undefined;
+            let parsed = parseLines(smartClean ? getCleanedText() : text);
             lines = parsed.lines;
             lineStarts = parsed.starts;
             cleanText = parsed.clean;
             if (lines.length === 0) lines = ["Empty File"];
 
             if (keepProgress) {
-                if (typeof anchorChar === 'number') {
-                    // 用字符偏移锚点定位，行宽变化时仍停在同一段文字
+                if (fp) {
+                    // 用正文指纹定位：清理开关切换导致 cleanText 坐标系变化时仍停在同一段文字
+                    // 以旧进度估算位置，取离它最近的指纹匹配，避免重复段落漂移
+                    let guess = Math.round(progress * Math.max(0, cleanText.length - 1));
+                    let off = findFingerprintOffset(cleanText, fp, guess);
+                    pointer = off >= 0 ? offsetToLine(off) : Math.round(progress * (lines.length - 1));
+                } else if (typeof anchorChar === 'number') {
                     pointer = offsetToLine(anchorChar);
                 } else {
                     pointer = Math.round(progress * (lines.length - 1));
