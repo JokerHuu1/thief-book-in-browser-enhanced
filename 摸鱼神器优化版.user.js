@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.8.0
+// @version                   3.9.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -60,14 +60,50 @@
         let floatOpacityVal = parseFloat(GM_getValue("thief-book-float-opacity", 0.55)); // 悬浮窗透明度
         let customColor = GM_getValue("thief-book-custom-color", "#2b2b2b");
         let fontSizeVal = parseInt(GM_getValue("thief-book-font-size-val", 12));
-        // 每行字数自动适应：固定行宽 px ÷ 字号 px（中文约等宽），仅扣除首行进度前缀与内边距，尽量填满行宽
+        let customFont = GM_getValue("thief-book-font-family", 'Arial, "Microsoft YaHei", sans-serif');
+        const LINE_PAD_LR = 10; // 阅读行左右内边距（px），上下各 3px
+        // ---- Canvas 像素测量：按真实渲染宽度切行，杜绝末尾截断与右侧留白 ----
+        let measureCtx = null, measureFontKey = '', charWCache = {};
+        function ensureMeasureReady() {
+            if (!measureCtx) {
+                try { measureCtx = document.createElement('canvas').getContext('2d'); }
+                catch(e) { measureCtx = null; }
+            }
+            if (measureCtx) {
+                let key = fontSizeVal + '|' + customFont;
+                if (key !== measureFontKey) {
+                    measureCtx.font = fontSizeVal + 'px ' + customFont;
+                    charWCache = {};
+                    measureFontKey = key;
+                }
+            }
+        }
+        function charPixelWidth(ch) {
+            if (!measureCtx) return fontSizeVal;
+            let cw = charWCache[ch];
+            if (cw === undefined) { cw = measureCtx.measureText(ch).width; charWCache[ch] = cw; }
+            return cw;
+        }
+        function textPixelWidth(s) {
+            ensureMeasureReady();
+            if (!measureCtx) return s.length * fontSizeVal;
+            let w = 0;
+            for (let i = 0; i < s.length; i++) w += charPixelWidth(s[i]);
+            return w;
+        }
+        // 进度前缀独立左列宽度（以最长进度文本为准，保证各行正文起点一致）
+        function prefixColumnPx() {
+            return Math.ceil(textPixelWidth('100.0% | '));
+        }
+        // 每行正文区可用像素宽度 = 行宽 - 左右内边距 - 进度列宽
+        function contentAvailPx() {
+            return Math.max(lineWidthPx - 2 * LINE_PAD_LR - prefixColumnPx(), fontSizeVal * 4);
+        }
+        // 兼容旧字段：lineLength 仅用于书架元数据与目录缓存键，切行以像素为准
         function recalcLineLength() {
-            let prefixReserve = Math.ceil(fontSizeVal * 4.5); // 「100.0% | 」约 4.5 个全角字宽，尽量填满行宽
-            let usable = Math.max(lineWidthPx - prefixReserve - 10, fontSizeVal * 5);
-            lineLength = Math.max(5, Math.floor(usable / fontSizeVal));
+            lineLength = Math.max(5, Math.floor(contentAvailPx() / fontSizeVal));
         }
         recalcLineLength();
-        let customFont = GM_getValue("thief-book-font-family", 'Arial, "Microsoft YaHei", sans-serif');
         // 文字底色
         let textBgEnabled = !!GM_getValue("thief-book-textbg-enabled", true);
         let textBgColor = GM_getValue("thief-book-textbg-color", "#e6e6e6");
@@ -114,17 +150,20 @@
             '  font-family: var(--thief-book-font-family);' +
             '  text-align: left;' +
             '  background-color: var(--thief-book-bg-color);' +
-            '  height: 20px; line-height: 20px;' +
-            '  padding-left: 5px; padding-right: 5px;' +
+            '  height: 26px; line-height: 20px;' +
+            '  padding: 3px 10px;' +
             '  border-radius: 3px;' +
             '  white-space: pre;' +
             '  width: var(--thief-book-line-width-px);' +
             '  max-width: calc(100vw - 14px);' +
             '  box-sizing: border-box;' +
             '  overflow: hidden;' +
-            '  text-overflow: clip;' +
             '  transition: opacity 0.2s;' +
             '}' +
+            '.tb-line-prefix { display: inline-block; width: var(--thief-book-prefix-w, 0px);' +
+            '  overflow: hidden; vertical-align: top; }' +
+            '.tb-line-text { display: inline-block; white-space: pre; vertical-align: top;' +
+            '  max-width: calc(100% - var(--thief-book-prefix-w, 0px)); overflow: hidden; }' +
             '.thief-book-mouse-area {' +
             '  position: fixed; left: 0; bottom: 0; z-index: 99999; height: 40px; width: 380px;' +
             '}' +
@@ -762,6 +801,8 @@
             customFont = fontStr;
             document.documentElement.style.setProperty("--thief-book-font-family", fontStr);
             GM_setValue("thief-book-font-family", fontStr);
+            applyLineWidth(); // 进度列宽随字体变化
+            if (bookmode) reflowForLayout();
         }
         $('thief-book-fontSelect').addEventListener('change', function(){
             if (this.value === '__CUSTOM__') {
@@ -781,8 +822,9 @@
             GM_setValue("thief-book-timer-interval", timerInterval);
             if (timer) { clearTimer(); startTimer(); } // 翻页中实时生效
         });
-        // 行宽/字号变化时：重算每行字数并按字符锚点重排，保持停在同一段文字
+        // 行宽/字号变化时：重算切行宽度与进度列宽，并按字符锚点重排，保持停在同一段文字
         function reflowForLayout() {
+            applyLineWidth();
             recalcLineLength();
             if (bookmode) {
                 let anchor = (lineStarts && pointer < lineStarts.length) ? lineStarts[pointer] : undefined;
@@ -861,9 +903,10 @@
             }
         });
 
-        // 阅读行固定像素宽度（与每行字数、字号解耦）
+        // 阅读行固定像素宽度（与每行字数、字号解耦），并同步进度列宽
         function applyLineWidth() {
             document.documentElement.style.setProperty("--thief-book-line-width-px", lineWidthPx + "px");
+            document.documentElement.style.setProperty("--thief-book-prefix-w", prefixColumnPx() + "px");
         }
         applyLineWidth();
         // 滑块已填充进度（--pct），随拖动与初始化同步
@@ -2144,20 +2187,25 @@
         }
 
         // 返回 { lines, starts }：starts[i] 为第 i 行在 clean 文本中的起始字符偏移
+        // 按真实像素宽度切行（progress 前缀占独立左列，正文区统一宽度），杜绝末尾截断与右侧留白
         function parseLines(text) {
             text = text.replace(/\r/g, "");
-            let i = 0, j = 0, lines = [], starts = [], tmpline = "";
+            ensureMeasureReady();
+            let avail = contentAvailPx();
+            let i = 0, j = 0, w = 0, lines = [], starts = [], tmpline = "";
             while (j < text.length) {
-                if (j - i > lineLength || text[j] === '\n') {
-                    // 自动去除首行缩进（行首全角/半角空格、制表符），保留末换行符
-                    tmpline = text.slice(i, j+1).replace(/^[\u3000 \t]+/, '');
-                    if(tmpline.replace(/\n$/,'').length<=3){
-                        if(lines.length > 0) {
-                            lines[lines.length - 1] = lines[lines.length - 1] + tmpline;
-                        } else { lines.push(tmpline); starts.push(i); }
-                    }else{ lines.push(tmpline); starts.push(i); }
-                    i = ++j; continue;
+                let ch = text[j];
+                let cw = (ch === '\n') ? 0 : charPixelWidth(ch);
+                if ((j > i && w + cw > avail) || ch === '\n') {
+                    // 自动去除行首缩进（全角/半角空格、制表符），保留末换行符
+                    let end = (ch === '\n') ? j + 1 : j;
+                    tmpline = text.slice(i, end).replace(/^[\u3000 \t]+/, '');
+                    if (tmpline.replace(/\n$/, '').length <= 3 && lines.length > 0) {
+                        lines[lines.length - 1] += tmpline;
+                    } else { lines.push(tmpline); starts.push(i); }
+                    i = end; j = end; w = 0; continue;
                 }
+                w += cw;
                 j++;
             }
             if (j > i) { lines.push(text.slice(i, j).replace(/^[\u3000 \t]+/, '')); starts.push(i); }
@@ -2247,12 +2295,20 @@
                     currentPer = (pointer / (lines.length - 1)) * 100;
                 }
 
+                // 进度前缀占固定宽度独立左列，正文列各行等宽、精确填满到同一右边缘
                 let prefix = '';
                 if (showProg) {
                     let progText = (pointer === lines.length - 1) ? 'End' : (currentPer.toFixed(1) + '%');
                     prefix = progText + ' | ';
                 }
-                newLine.innerText = prefix + line;
+                let pEl = document.createElement('span');
+                pEl.className = 'tb-line-prefix';
+                pEl.innerText = prefix;
+                let tEl = document.createElement('span');
+                tEl.className = 'tb-line-text';
+                tEl.innerText = line;
+                newLine.appendChild(pEl);
+                newLine.appendChild(tEl);
                 $('thief-book-lineBox').append(newLine);
                 return newLine;
             }
