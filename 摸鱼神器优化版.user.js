@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.6.0
+// @version                   4.7.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -146,9 +146,9 @@
             '  width: var(--thief-book-line-width-px);' +
             '  max-width: calc(100vw - 14px);' +
             '  box-sizing: border-box;' +
-            '  padding: 6px 10px;' + // 多行文本整体与背景框上下左右的内边距
+            '  padding: 4px 10px;' + // 多行文本整体与背景框上下左右的内边距
             '  background-color: var(--thief-book-bg-color);' +
-            '  border-radius: 3px;' +
+            '  border-radius: 6px;' +
             '}' +
             '.thief-book-line {' +
             '  font-size: var(--thief-book-font-size);' +
@@ -197,10 +197,10 @@
             '.tb-bar-line { display: flex; align-items: center; gap: 6px; }' +
             '.tb-bar-chapline { padding-top: 3px; border-top: 1px solid #dbeafe; }' +
             '.tb-bar-book { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }' +
-            '.tb-bar-chap { flex: 1 1 auto; min-width: 0; font-weight: 500; font-size: 11px; color: #475569;' +
+            '.tb-bar-chap { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: 11px; color: #475569;' +
             '  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }' +
             '.tb-bar-chap:hover { color: #1677d2; }' +
-            '.tb-bar-meta { flex: 0 0 auto; font-variant-numeric: tabular-nums; color: #334155; }' +
+            '.tb-bar-meta { flex: 0 0 auto; font-weight: 400; font-variant-numeric: tabular-nums; color: #334155; }' +
             '.tb-bar-actions { flex: 0 0 auto; display: inline-flex; gap: 3px; }' +
             '.tb-bar-btn { padding: 1px 6px; font-size: 11px; border: 1px solid #cfe3fb; border-radius: 4px;' +
             '  background: #fff; color: #1677d2; cursor: pointer; white-space: nowrap; transition: 0.15s; }' +
@@ -585,12 +585,12 @@
             '      <span class="tb-switch-desc">切后台自动暂停</span>\n' +
             '    </div>\n' +
             '    <div class="tb-row">\n' +
-            '      <span class="tb-label">智能清理</span>\n' +
-            '      <label class="tb-switch" title="合并折断段落、跳过空行与乱码行">\n' +
+            '      <span class="tb-label">文本优化</span>\n' +
+            '      <label class="tb-switch" title="合并折断段落、跳过空行与乱码行、规范引号与冒号">\n' +
             '        <input type="checkbox" id="thief-book-smartCleanToggle"' + (smartClean ? ' checked' : '') + '>\n' +
             '        <span class="tb-switch-track"></span>\n' +
             '      </label>\n' +
-            '      <span class="tb-switch-desc">合并断行 · 去空行/乱码</span>\n' +
+            '      <span class="tb-switch-desc">合并断行 · 规范引号/冒号</span>\n' +
             '    </div>\n' +
             '    <div class="tb-tools">\n' +
             '      <span id="thief-book-timer" class="tb-tool" title="自动翻页 (Enter)">⏱️ 自动翻页</span>\n' +
@@ -2157,7 +2157,19 @@
             return 'data:' + (mime || 'image/jpeg') + ';base64,' + btoa(bin);
         }
 
-        // 正文智能清理：跳过空白/乱码行，合并被硬换行折断的同一段落
+        // 标点规范化：半角引号成对替换为中文引号（“ ” / ‘ ’），半角冒号替换为全角冒号（：）
+        function normalizePunct(s) {
+            let dq = false, sq = false, res = '';
+            for (let i = 0; i < s.length; i++) {
+                let c = s[i];
+                if (c === '"') { res += dq ? '”' : '“'; dq = !dq; }
+                else if (c === "'") { res += sq ? '’' : '‘'; sq = !sq; }
+                else if (c === ':') res += '：';
+                else res += c;
+            }
+            return res;
+        }
+        // 正文智能清理：跳过空白/乱码行，合并被硬换行折断的同一段落，规范引号与冒号
         function cleanRawText(raw) {
             raw = raw.replace(/\r/g, '');
             let paras = raw.split('\n');
@@ -2187,7 +2199,7 @@
                     out.push(p);
                 }
             }
-            return out.join('\n');
+            return normalizePunct(out.join('\n'));
         }
         // 智能清理结果缓存：text 未变时避免每次切开关/改行宽都全本清理
         function getCleanedText() {
