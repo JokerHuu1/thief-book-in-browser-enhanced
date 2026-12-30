@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.9.0
+// @version                   5.0.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -134,6 +134,7 @@
         let cleanText = "";  // 去掉 \r 的原始文本
         let epubToc = null;  // epub 自带目录 [{offset, title}]
         let cleanCache = { src: null, out: null }; // 全本智能清理结果缓存（同一 text 只清理一次）
+        let cleanOffsetMap = []; // cleanRawText 构建的「原文偏移 -> 清理后偏移」映射，供 EPUB 目录定位
         let reflowTimer = null; // 行宽拖动重排防抖
 
         // ---------- 样式 ----------
@@ -743,9 +744,11 @@
         $('thief-book-customFontRow').style.display = isCustomFont ? 'flex' : 'none';
         $('thief-book-customFontInput').value = isCustomFont ? customFont : '';
 
-        // 书名号显示当前书名（从文件名提取，去掉扩展名）
+        // 书名号显示当前书名（优先用书架/OPF 解析出的书名，否则从文件名提取）
         function prettyBookTitle(name) {
             if (!name) return '';
+            let entry = shelf && shelf[name];
+            if (entry && entry.title) return '《' + entry.title + '》';
             let base = name.replace(/\.(txt|epub)$/i, '');
             // 已有书名号的直接保留《...》部分
             let m = base.match(/《([^》]+)》/);
@@ -1489,8 +1492,10 @@
             let items = [];
             if (epubToc && epubToc.length) {
                 // epub 自带 OPF/NCX/nav 目录，最准确
+                // epubToc.offset 是原始 text 坐标；开启「文本优化」时 cleanText 坐标系不同，需先映射
                 epubToc.forEach(function(e){
-                    items.push({ pos: Math.min(lines.length - 1, offsetToLine(e.offset)), title: e.title });
+                    let off = smartClean ? origToCleanOffset(e.offset) : e.offset;
+                    items.push({ pos: Math.min(lines.length - 1, offsetToLine(off)), title: e.title });
                 });
             } else {
                 const NUM = '[零〇一二三四五六七八九十百千万两0-9]+';
@@ -2035,16 +2040,21 @@
             const BLOCK = /^(P|DIV|H[1-6]|LI|BR|TR|SECTION|ARTICLE|BLOCKQUOTE|PRE|TD)$/;
             let out = [];
             function walk(node) {
-                if (node.nodeType === 3) { out.push(node.nodeValue); return; }
+                // 文本节点内的换行/缩进多为 HTML 源码折行，压成空格；分段只由块级标签负责，
+                // 避免章节标题「第2章<br/>仙人」被源码空白拆成两行
+                if (node.nodeType === 3) { out.push((node.nodeValue || '').replace(/\s+/g, ' ')); return; }
                 if (node.nodeType === 1) {
                     let tag = node.tagName;
+                    // <br> 用于章节标题内换行（如「第2章<br/>仙人」），转为空格以免标题被拆成两行；
+                    // 真正段落分隔由 <p>/<div>/<h1-6> 等块级标签负责
+                    if (tag === 'BR') { out.push(' '); return; }
                     if (BLOCK.test(tag)) out.push('\n');
                     for (let c of node.childNodes) walk(c);
-                    if (BLOCK.test(tag) && tag !== 'BR') out.push('\n');
+                    if (BLOCK.test(tag)) out.push('\n');
                 }
             }
             walk(body);
-            return out.join('').replace(/[ \t\u00a0]+/g, ' ').replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
+            return out.join('').replace(/\r/g, '').replace(/[ \t\u00a0]+/g, ' ').replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
         }
         async function loadEpub(file) {
             const buffer = await file.arrayBuffer();
@@ -2058,15 +2068,22 @@
             const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
             const opfXml = await entryText(entries, opfPath);
             const oDoc = new DOMParser().parseFromString(opfXml, 'application/xml');
-            // 1.5 书名/作者元数据
+            // 1.5 书名/作者元数据（OPF 常用 dc:title / dc:creator 带命名空间前缀，需按本地名匹配）
             let metaTitle = '', metaAuthor = '';
-            let titleEl = oDoc.getElementsByTagName('title')[0];
+            let getByLocal = (local) => {
+                if (oDoc.getElementsByTagNameNS) {
+                    let ns = oDoc.getElementsByTagNameNS('*', local);
+                    if (ns && ns.length) return ns[0];
+                }
+                return oDoc.getElementsByTagName('dc:' + local)[0] || oDoc.getElementsByTagName(local)[0];
+            };
+            let titleEl = getByLocal('title');
             if (titleEl) metaTitle = (titleEl.textContent || '').trim();
             for (let m of Array.from(oDoc.getElementsByTagName('meta'))) {
                 let nm = (m.getAttribute('name') || '').toLowerCase();
                 if (nm === 'author' || nm === 'dc:author') metaAuthor = (m.getAttribute('content') || '').trim();
             }
-            let creatorEl = oDoc.getElementsByTagName('creator')[0];
+            let creatorEl = getByLocal('creator');
             if (!metaAuthor && creatorEl) metaAuthor = (creatorEl.textContent || '').trim();
             // 2. manifest: id -> {href, type, properties}
             const manifest = {};
@@ -2185,36 +2202,58 @@
             return res;
         }
         // 正文智能清理：跳过空白/乱码行，合并被硬换行折断的同一段落，规范引号与冒号
+        // 同时构建「原文偏移 -> 清理后偏移」映射（map[i] = 第 i 个原文段落起点在清理后文本中的偏移）
         function cleanRawText(raw) {
             raw = raw.replace(/\r/g, '');
             let paras = raw.split('\n');
             let out = [];
+            let map = [];
+            let origOff = 0, lastSegStart = 0;
             const HEAD = /^\s*(第[零〇一二三四五六七八九十百千万两0-9]+[章节回卷集部篇]|序章|楔子|前言|引子|自序|序言|后记|尾声|终章|番外|附录|外传|Chapter|CHAPTER|Part|PART)/;
             const END_PUNCT = /[。！？!?…"'”’』」）】]$/;
             for (let i = 0; i < paras.length; i++) {
-                let p = paras[i].replace(/^[\u3000 \t]+|[\u3000 \t]+$/g, '');
-                if (!p) continue; // 跳过空行
-                // 乱码行：替换符(U+FFFD)或控制字符占比过高则跳过（字符扫描，避免正则+数组分配）
-                let bad = 0, limit = p.length * 0.3;
-                for (let ci = 0; ci < p.length; ci++) {
-                    let cc = p.charCodeAt(ci);
-                    if (cc === 0xFFFD || cc < 9 || (cc > 13 && cc < 32)) {
-                        if (++bad > limit) break;
+                let line = paras[i];
+                map.push({ orig: origOff, clean: lastSegStart }); // 该原文行起点 → 清理后偏移（合并行归入所在段起点）
+                let p = line.replace(/^[\u3000 \t]+|[\u3000 \t]+$/g, '');
+                if (p) {
+                    // 乱码行：替换符(U+FFFD)或控制字符占比过高则跳过（字符扫描，避免正则+数组分配）
+                    let bad = 0, limit = p.length * 0.3;
+                    for (let ci = 0; ci < p.length; ci++) {
+                        let cc = p.charCodeAt(ci);
+                        if (cc === 0xFFFD || cc < 9 || (cc > 13 && cc < 32)) {
+                            if (++bad > limit) break;
+                        }
+                    }
+                    if (bad <= limit) {
+                        let prev = out[out.length - 1];
+                        // 合并上限：单段超过 800 字不再合并，避免误解码(如 big5 解 GBK)时句末标点缺失
+                        // 导致全篇并成一行 O(n²) 卡死，也避免只剩 1 行而无法翻页(显示 END)
+                        if (prev && prev.length < 800 && !END_PUNCT.test(prev) && !HEAD.test(p) && !HEAD.test(prev)) {
+                            let join = (/[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(p)) ? ' ' : '';
+                            out[out.length - 1] = prev + join + p;
+                        } else {
+                            if (out.length > 0) lastSegStart += out[out.length - 1].length + 1; // 上一段长 + '\n'
+                            out.push(p);
+                            map[map.length - 1].clean = lastSegStart;
+                        }
                     }
                 }
-                if (bad > limit) continue;
-                let prev = out[out.length - 1];
-                // 合并上限：单段超过 800 字不再合并，避免误解码(如 big5 解 GBK)时句末标点缺失
-                // 导致全篇并成一行 O(n²) 卡死，也避免只剩 1 行而无法翻页(显示 END)
-                if (prev && prev.length < 800 && !END_PUNCT.test(prev) && !HEAD.test(p) && !HEAD.test(prev)) {
-                    // 上一段未以句末标点结尾，且本行不是章节标题 → 属于被折断的同一段
-                    let join = (/[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(p)) ? ' ' : '';
-                    out[out.length - 1] = prev + join + p;
-                } else {
-                    out.push(p);
-                }
+                origOff += line.length + 1;
             }
+            cleanOffsetMap = map;
             return normalizePunct(out.join('\n'));
+        }
+        // 把原文字符偏移映射到清理后文本偏移（供 EPUB 目录定位）
+        function origToCleanOffset(off) {
+            let map = cleanOffsetMap;
+            if (!map || map.length === 0) return off;
+            let lo = 0, hi = map.length - 1, ans = 0;
+            while (lo <= hi) {
+                let mid = (lo + hi) >> 1;
+                if (map[mid].orig <= off) { ans = mid; lo = mid + 1; }
+                else hi = mid - 1;
+            }
+            return map[ans].clean;
         }
         // 智能清理结果缓存：text 未变时避免每次切开关/改行宽都全本清理
         function getCleanedText() {
