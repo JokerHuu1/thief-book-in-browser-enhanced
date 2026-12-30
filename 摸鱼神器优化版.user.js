@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   2.5.0
+// @version                   2.6.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -109,38 +109,38 @@
             '}' +
             '.thief-book-settings-area {' +
             '  position: fixed; left: 10px; bottom: 30px;' +
-            '  max-height: 560px; overflow-y: auto;' +
+            '  max-height: calc(100vh - 80px); overflow-y: auto;' +
             '  width: 340px; box-sizing: border-box;' +
-            '  transition: 0.3s;' +
-            '  background: rgba(250,250,250,0.97);' +
-            '  padding: 10px 12px;' +
-            '  border-radius: 8px;' +
-            '  box-shadow: 0 4px 16px rgba(0,0,0,0.18);' +
+            '  transition: 0.25s;' +
+            '  background: rgba(252,252,253,0.98);' +
+            '  padding: 8px 12px 10px;' +
+            '  border-radius: 10px;' +
+            '  box-shadow: 0 6px 24px rgba(0,0,0,0.16), 0 1px 3px rgba(0,0,0,0.08);' +
             '  opacity: 0; pointer-events: none;' +
-            '  border: 1px solid #d8d8d8;' +
+            '  border: 1px solid #e2e5ea;' +
             '  font-family: -apple-system, "Microsoft YaHei", Arial, sans-serif;' +
             '  font-size: 12px; color: #333;' +
             '  user-select: none;' +
             '}' +
             '.tb-header {' +
             '  display: flex; align-items: center; justify-content: space-between;' +
-            '  padding-bottom: 8px; margin-bottom: 6px; border-bottom: 1px solid #e5e5e5;' +
+            '  padding-bottom: 6px; margin-bottom: 5px; border-bottom: 1px solid #edf0f3;' +
             '}' +
-            '.tb-title { font-size: 13px; font-weight: 600; color: #222; }' +
+            '.tb-title { font-size: 13px; font-weight: 700; color: #1f2937; letter-spacing: 0.3px; }' +
             '.tb-bookname-bar {' +
-            '  font-size: 12px; font-weight: 500; color: #555; background: #eef4fb;' +
-            '  border-radius: 4px; padding: 5px 8px; margin-bottom: 8px;' +
+            '  font-size: 11px; font-weight: 600; color: #2b6cb0; background: linear-gradient(90deg,#eaf3ff,#f4f8ff);' +
+            '  border-left: 3px solid #409eff; border-radius: 4px; padding: 4px 9px; margin-bottom: 6px;' +
             '  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' +
             '}' +
             '.tb-header-right { display: flex; align-items: center; gap: 6px; }' +
             '.tb-coder-tag {' +
-            '  font-size: 11px; color: #666; background: #eee; padding: 2px 6px; border-radius: 4px;' +
-            '  cursor: pointer;' +
+            '  font-size: 10px; font-weight: 600; color: #4b5563; background: #eef1f5; padding: 2px 7px; border-radius: 10px;' +
+            '  cursor: pointer; transition: 0.15s;' +
             '}' +
-            '.tb-coder-tag:hover { background: #e0e0e0; color: #222; }' +
+            '.tb-coder-tag:hover { background: #409eff; color: #fff; }' +
             '.tb-row {' +
             '  display: flex; align-items: center; gap: 8px;' +
-            '  min-height: 30px; padding: 2px 0;' +
+            '  min-height: 23px; padding: 1px 0;' +
             '}' +
             '.tb-label {' +
             '  width: 62px; flex: 0 0 62px; font-size: 11px; color: #777; text-align: right;' +
@@ -156,16 +156,16 @@
             '.tb-lc-btn.active { background: #409eff; border-color: #409eff; color: #fff; }' +
             '.tb-jump-total { font-size: 10px; color: #888; text-align: right; margin-top: 2px; }' +
             '.tb-val {' +
-            '  min-width: 34px; text-align: right; font-size: 11px; color: #555;' +
+            '  min-width: 36px; text-align: right; font-size: 11px; color: #374151; font-weight: 600;' +
             '  font-variant-numeric: tabular-nums;' +
             '}' +
-            '.tb-slider { flex: 1; height: 6px; margin: 0; accent-color: #409eff; cursor: pointer; }' +
+            '.tb-slider { flex: 1; height: 5px; margin: 0; accent-color: #409eff; cursor: pointer; }' +
             '.tb-select {' +
-            '  flex: 1; height: 24px; font-size: 11px; border: 1px solid #d0d0d0;' +
-            '  border-radius: 4px; background: #fff; color: #333; padding: 0 4px; cursor: pointer;' +
+            '  flex: 1; height: 23px; font-size: 11px; border: 1px solid #e0e4ea;' +
+            '  border-radius: 5px; background: #fff; color: #333; padding: 0 5px; cursor: pointer;' +
             '}' +
             '.tb-color {' +
-            '  width: 26px; height: 22px; border: 1px solid #bbb; border-radius: 4px;' +
+            '  width: 26px; height: 21px; border: 1px solid #d5dae2; border-radius: 5px;' +
             '  padding: 0; cursor: pointer; background: none; flex: 0 0 auto;' +
             '}' +
             '.tb-switch { position: relative; width: 34px; height: 19px; flex: 0 0 34px; cursor: pointer; }' +
@@ -181,25 +181,25 @@
             '.tb-switch input:checked + .tb-switch-track:before { transform: translateX(15px); }' +
             '.tb-btn {' +
             '  display: inline-flex; align-items: center; justify-content: center; gap: 4px;' +
-            '  padding: 3px 9px; font-size: 11px; border: 1px solid #d0d0d0; border-radius: 4px;' +
-            '  background: #fff; cursor: pointer; color: #333;' +
+            '  padding: 3px 9px; font-size: 11px; border: 1px solid #dfe4eb; border-radius: 6px;' +
+            '  background: #fff; cursor: pointer; color: #374151; transition: 0.15s;' +
             '}' +
             '.tb-btn:hover { background: #f0f6ff; border-color: #409eff; color: #1677d2; }' +
-            '.tb-btn-primary { background: #409eff; border-color: #409eff; color: #fff; }' +
-            '.tb-btn-primary:hover { background: #2b8ae6; color: #fff; }' +
+            '.tb-btn-primary { background: linear-gradient(180deg,#4ba3ff,#2e8ef0); border-color: #2e8ef0; color: #fff; box-shadow: 0 1px 3px rgba(46,142,240,0.3); }' +
+            '.tb-btn-primary:hover { background: linear-gradient(180deg,#3d96fa,#1f7fe0); color: #fff; }' +
             '.tb-section-title {' +
-            '  font-size: 10px; color: #999; margin: 8px 0 2px; padding-bottom: 2px;' +
-            '  border-bottom: 1px dashed #e5e5e5; letter-spacing: 0.5px;' +
+            '  font-size: 10px; font-weight: 600; color: #94a3b8; margin: 5px 0 2px; padding-bottom: 2px;' +
+            '  border-bottom: 1px solid #eef1f5; letter-spacing: 0.8px;' +
             '}' +
-            '.tb-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding-top: 4px; }' +
+            '.tb-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding-top: 3px; }' +
             '.tb-tool {' +
-            '  padding: 5px 4px; font-size: 11px; border: 1px solid #ddd; border-radius: 4px;' +
+            '  padding: 5px 2px; font-size: 11px; border: 1px solid #e5e9ef; border-radius: 6px;' +
             '  background: #fff; cursor: pointer; white-space: nowrap;' +
-            '  text-align: center; box-sizing: border-box;' +
+            '  text-align: center; box-sizing: border-box; transition: 0.15s;' +
             '}' +
-            '.tb-tool:hover { background: #f0f6ff; border-color: #409eff; }' +
-            '.tb-tool.active { background: #e6f2ff; border-color: #409eff; color: #1677d2; }' +
-            '.tb-hint { margin-top: 8px; font-size: 10px; color: #aaa; line-height: 1.5; }' +
+            '.tb-tool:hover { background: #f0f6ff; border-color: #409eff; color: #1677d2; }' +
+            '.tb-tool.active { background: #409eff; border-color: #409eff; color: #fff; }' +
+            '.tb-hint { margin-top: 6px; font-size: 10px; color: #94a3b8; line-height: 1.4; text-align: center; }' +
             '#thief-book-div .thief-book-panel {' +
             '  display: none; position: fixed !important; left: 10px !important; bottom: 30px !important;' +
             '  width: 300px !important; max-height: 360px !important; overflow-y: auto !important;' +
@@ -259,23 +259,27 @@
             '#thief-book-div .tb-subbar {' +
             '  position: sticky !important; top: 0 !important; z-index: 2 !important;' +
             '  display: flex !important; align-items: center !important; gap: 8px !important;' +
-            '  padding: 8px 10px !important; background: #f5f5f5 !important;' +
-            '  border-bottom: 1px solid #e5e5e5 !important; font-weight: 600 !important;' +
+            '  padding: 7px 10px !important; background: #f8fafc !important;' +
+            '  border-bottom: 1px solid #e9edf2 !important; font-weight: 700 !important; color: #1f2937 !important;' +
             '}' +
             '#thief-book-div .tb-sub-back {' +
-            '  cursor: pointer !important; padding: 2px 7px !important; border: 1px solid #d0d0d0 !important;' +
-            '  border-radius: 4px !important; background: #fff !important; font-size: 11px !important;' +
+            '  cursor: pointer !important; padding: 2px 8px !important; border: 1px solid #dfe4eb !important;' +
+            '  border-radius: 5px !important; background: #fff !important; font-size: 11px !important; color: #374151 !important;' +
             '}' +
-            '#thief-book-div .tb-sub-back:hover { border-color: #409eff !important; color: #1677d2 !important; }' +
-            '.tb-chapbar { display: flex; align-items: center; gap: 4px; margin: 4px 0 6px; }' +
-            '.tb-chap-btn { padding: 3px 8px; font-size: 11px; border: 1px solid #d0d0d0; border-radius: 4px; background:#fff; cursor:pointer; flex:0 0 auto; }' +
-            '.tb-chap-btn:hover { background:#eef5ff; border-color:#409eff; }' +
-            '.tb-chap-name { flex:1; min-width:0; font-size:11px; color:#555; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
-            '.tb-jump-row { display:flex; align-items:center; gap:8px; margin-top:2px; }' +
-            '.tb-jump-input { width:56px; height:22px; border:1px solid #d0d0d0; border-radius:4px; padding:0 4px; font-size:11px; box-sizing:border-box; }' +
+            '#thief-book-div .tb-sub-back:hover { border-color: #409eff !important; color: #1677d2 !important; background: #f0f6ff !important; }' +
+            // 细滚动条，避免占用面板宽度
+            '.thief-book-settings-area::-webkit-scrollbar, .tb-subpanel::-webkit-scrollbar { width: 5px; }' +
+            '.thief-book-settings-area::-webkit-scrollbar-thumb, .tb-subpanel::-webkit-scrollbar-thumb { background: #d3dae3; border-radius: 3px; }' +
+            '.thief-book-settings-area::-webkit-scrollbar-track, .tb-subpanel::-webkit-scrollbar-track { background: transparent; }' +
+            '.tb-chapbar { display: flex; align-items: center; gap: 5px; margin: 2px 0 4px; }' +
+            '.tb-chap-btn { padding: 3px 8px; font-size: 11px; border: 1px solid #dfe4eb; border-radius: 5px; background:#fff; cursor:pointer; flex:0 0 auto; transition:0.15s; }' +
+            '.tb-chap-btn:hover { background:#eef5ff; border-color:#409eff; color:#1677d2; }' +
+            '.tb-chap-name { flex:1; min-width:0; font-size:11px; font-weight:600; color:#374151; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
+            '.tb-jump-row { display:flex; align-items:center; gap:8px; margin-top:1px; }' +
+            '.tb-jump-input { width:56px; height:22px; border:1px solid #dfe4eb; border-radius:5px; padding:0 5px; font-size:11px; box-sizing:border-box; }' +
             '.tb-jump-unit { font-size:10px; color:#888; }' +
-            '.tb-jump-confirm { padding:3px 9px; font-size:11px; border:1px solid #409eff; border-radius:4px; background:#409eff; color:#fff; cursor:pointer; }' +
-            '.tb-jump-confirm:hover { background:#2b8ae6; }' +
+            '.tb-jump-confirm { padding:3px 10px; font-size:11px; border:1px solid #2e8ef0; border-radius:5px; background:linear-gradient(180deg,#4ba3ff,#2e8ef0); color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(46,142,240,0.3); }' +
+            '.tb-jump-confirm:hover { background:#1f7fe0; }' +
             '.tb-help-line { padding:6px 2px; font-size:11px; color:#444; line-height:1.7; border-bottom:1px dashed #e8e8e8; }' +
             '.tb-help-k { display:inline-block; padding:1px 5px; background:#eef2f7; border:1px solid #d8dee8; border-radius:3px; font-size:10px; color:#333; }' +
             '#thief-book-searchbox {' +
