@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   5.0.0
+// @version                   5.1.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -135,6 +135,10 @@
         let epubToc = null;  // epub 自带目录 [{offset, title}]
         let cleanCache = { src: null, out: null }; // 全本智能清理结果缓存（同一 text 只清理一次）
         let cleanOffsetMap = []; // cleanRawText 构建的「原文偏移 -> 清理后偏移」映射，供 EPUB 目录定位
+        // 章节标题 / 句末标点：区分「正常换行」与「段内硬换行」，并用于正文标题行加粗
+        // 提前到变量区，避免初始化阶段 createLine 触发 const 暂时性死区
+        const CUT_HEAD = /^\s*(第[零〇一二三四五六七八九十百千万两0-9]+[章节回卷集部篇]|序章|楔子|前言|引子|自序|序言|后记|尾声|终章|番外|附录|外传|Chapter|CHAPTER|Part|PART)/;
+        const CUT_END_PUNCT = /[。！？!?…"'”’』」）】]$/;
         let reflowTimer = null; // 行宽拖动重排防抖
 
         // ---------- 样式 ----------
@@ -167,6 +171,7 @@
             '  overflow: hidden;' +
             '  transition: opacity 0.2s;' +
             '}' +
+            '.thief-book-line.tb-chap-line { font-weight: 700; }' + // 正文章节标题加粗
             '.thief-book-mouse-area {' +
             '  position: fixed; left: 0; bottom: 0; z-index: 99999; height: 40px;' +
             '  width: max(380px, var(--thief-book-line-width-px));' + // 覆盖整个阅读行区域，任意位置点击/悬停均可唤出面板
@@ -1254,6 +1259,8 @@
             delete shelf[currentBookName].content; // 不再把全文塞进元数据
             persistShelf();
             updateShelfCount();
+            // 此时已解析出真实书名(OPF dc:title / 文件名元数据)，刷新顶部栏避免停留在文件名
+            updateBookTitleBar(currentBookName);
         }
         // 更新书架中当前书的某个字段（不重复存全文）
         function saveShelfField(field, value) {
@@ -1263,13 +1270,42 @@
             persistShelf();
         }
         function removeFromShelf(name) {
+            let bm = parseBookMeta(name, null, { title: shelf[name] && shelf[name].title, author: shelf[name] && shelf[name].author });
             delete shelf[name];
+            // 清空这本书的全部缓存：全文、原始字节(gzip+旧键)、封面、书签
             try { GM_deleteValue(contentKey(name)); } catch(e) {}
             delBookRaw(name);
             delBookCover(name);
+            try { delete allBookmarks[name]; GM_setValue("thief-book-manual-bookmarks", allBookmarks); } catch(e) {}
+            // 若正在阅读这本书，立即关闭阅读并恢复初始状态
+            if (currentBookName === name) {
+                stopSpeak();
+                clearTimer();
+                bookmode = false;
+                currentBookName = "";
+                currentFileBuffer = null;
+                epubToc = null;
+                tocCache = null;
+                cleanCache = { src: null, out: null };
+                cleanOffsetMap = [];
+                progress = 0;
+                pointer = 0;
+                displayOffset = 0;
+                displayEnd = 0;
+                displayStack = [];
+                lines = [];
+                lineStarts = [];
+                cleanText = "";
+                text = '点击阅读行区域打开设置，选择小说开始阅读';
+                try { GM_deleteValue("thief-book-bookname"); } catch(e) {}
+                try { GM_deleteValue("thief-book-progress"); } catch(e) {}
+                updateBookTitleBar('');
+                printLine();
+            }
             persistShelf();
             updateShelfCount();
             if (currentSubpage === 'shelf') renderShelf($('thief-book-subbody'));
+            showToast('已从书架移除并清空缓存：《' + bm.title + '》');
         }
         function applyShelfEntry(name, entry) {
             currentBookName = name;
@@ -2332,9 +2368,6 @@
             printLine();
         }
 
-        // 章节标题 / 句末标点：用于区分「正常换行」与「段内硬换行」
-        const CUT_HEAD = /^\s*(第[零〇一二三四五六七八九十百千万两0-9]+[章节回卷集部篇]|序章|楔子|前言|引子|自序|序言|后记|尾声|终章|番外|附录|外传|Chapter|CHAPTER|Part|PART)/;
-        const CUT_END_PUNCT = /[。！？!?…"'”’』」）】]$/;
         // 从 text 的 from 偏移起按真实像素宽度 avail 切出一行：
         // - 段内硬换行（上一行未以句末标点结尾、非标题、非空行分段）→ 续接填满，消除右侧留白
         // - 正常换行（章节标题、句末标点结尾、空行分段）→ 保留换行
@@ -2496,6 +2529,10 @@
             function createLine(text, prefix) {
                 let newLine = document.createElement('div');
                 newLine.classList.add('thief-book-line');
+                // 章节标题行（如「第2章 仙人」「第一卷 平庸少年」）自动加粗
+                if (CUT_HEAD.test(text) && text.length <= 60 && !CUT_END_PUNCT.test(text)) {
+                    newLine.classList.add('tb-chap-line');
+                }
                 newLine.innerText = prefix + text;
                 $('thief-book-lineBox').append(newLine);
                 return newLine;
