@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.4.0
+// @version                   4.5.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -2263,29 +2263,36 @@
             printLine();
         }
 
+        // 从 text 的 from 偏移起按真实像素宽度 avail 切出一行：
+        // 忽略硬换行 \n 与缩进空白（把被折断的段落续接起来，填满整行），彻底消除右侧留白
+        // 返回 { str: 可见文本, end: 消费到的偏移 }
+        function cutOneLine(text, from, avail) {
+            ensureMeasureReady();
+            let n = text.length, w = 0, j = from, buf = '';
+            while (j < n) {
+                let ch = text[j];
+                if (ch === '\n' || ch === ' ' || ch === '\u3000' || ch === '\t') { j++; continue; }
+                let cw = charPixelWidth(ch);
+                if (w + cw > avail && buf.length > 0) break;
+                buf += ch; w += cw; j++;
+            }
+            // 行尾紧随的换行/缩进一并消费，作为下一行起点
+            while (j < n && (text[j] === '\n' || text[j] === ' ' || text[j] === '\u3000' || text[j] === '\t')) j++;
+            return { str: buf, end: j };
+        }
+
         // 返回 { lines, starts }：starts[i] 为第 i 行在 clean 文本中的起始字符偏移
-        // 按真实像素宽度切行（progress 前缀占独立左列，正文区统一宽度），杜绝末尾截断与右侧留白
+        // 按真实像素宽度连续切行（忽略段内硬换行），每行填满容器内容区，杜绝截断与右侧留白
         function parseLines(text) {
             text = text.replace(/\r/g, "");
             ensureMeasureReady();
             let avail = contentAvailPx();
-            let i = 0, j = 0, w = 0, lines = [], starts = [], tmpline = "";
-            while (j < text.length) {
-                let ch = text[j];
-                let cw = (ch === '\n') ? 0 : charPixelWidth(ch);
-                if ((j > i && w + cw > avail) || ch === '\n') {
-                    // 自动去除行首缩进（全角/半角空格、制表符），保留末换行符
-                    let end = (ch === '\n') ? j + 1 : j;
-                    tmpline = text.slice(i, end).replace(/^[\u3000 \t]+/, '');
-                    if (tmpline.replace(/\n$/, '').length <= 3 && lines.length > 0) {
-                        lines[lines.length - 1] += tmpline;
-                    } else { lines.push(tmpline); starts.push(i); }
-                    i = end; j = end; w = 0; continue;
-                }
-                w += cw;
-                j++;
+            let lines = [], starts = [], pos = 0, n = text.length;
+            while (pos < n) {
+                let r = cutOneLine(text, pos, avail);
+                if (r.str.length > 0) { lines.push(r.str); starts.push(pos); }
+                pos = r.end;
             }
-            if (j > i) { lines.push(text.slice(i, j).replace(/^[\u3000 \t]+/, '')); starts.push(i); }
             return { lines: lines, starts: starts, clean: text };
         }
 
@@ -2293,25 +2300,13 @@
         // 首行可用宽度 firstAvail 需扣除进度前缀，其余行满宽；每行精确填满容器内容区，不截断、不留白
         function cutDisplayLines(offset, count, firstAvail) {
             ensureMeasureReady();
-            let out = [];
-            let pos = offset;
-            let n = cleanText.length;
-            let baseAvail = contentAvailPx();
+            let out = [], pos = offset, n = cleanText.length, baseAvail = contentAvailPx();
             for (let k = 0; k < count; k++) {
                 if (pos >= n) break;
                 let avail = (k === 0) ? firstAvail : baseAvail;
-                let i = pos, w = 0, j = pos, end = -1, hitNewline = false;
-                while (j < n) {
-                    let ch = cleanText[j];
-                    if (ch === '\n') { hitNewline = true; end = j + 1; break; }
-                    let cw = charPixelWidth(ch);
-                    if (j > i && w + cw > avail) { end = j; break; }
-                    w += cw;
-                    j++;
-                }
-                if (end < 0) end = n;
-                out.push(cleanText.slice(i, end).replace(/^[\u3000 \t]+/, '').replace(/\n$/, ''));
-                pos = end;
+                let r = cutOneLine(cleanText, pos, avail);
+                out.push(r.str);
+                pos = r.end;
             }
             return out;
         }
