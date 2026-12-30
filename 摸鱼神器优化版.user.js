@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.7.0
+// @version                   3.8.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -152,10 +152,18 @@
             '}' +
             '.tb-title { font-size: 15px; font-weight: 700; color: #1f2937; letter-spacing: 0.3px; }' +
             '.tb-bookname-bar {' +
+            '  display: flex; align-items: center; gap: 6px;' +
             '  font-size: 12px; font-weight: 600; color: #2b6cb0; background: linear-gradient(90deg,#eaf3ff,#f4f8ff);' +
-            '  border-left: 3px solid #409eff; border-radius: 4px; padding: 6px 10px; margin-bottom: 7px;' +
-            '  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' +
+            '  border-left: 3px solid #409eff; border-radius: 4px; padding: 6px 8px; margin-bottom: 7px;' +
+            '  white-space: nowrap;' +
             '}' +
+            '.tb-bar-book { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }' +
+            '.tb-bar-meta { flex: 0 0 auto; font-variant-numeric: tabular-nums; color: #334155; }' +
+            '.tb-bar-actions { flex: 0 0 auto; display: inline-flex; gap: 3px; }' +
+            '.tb-bar-btn { padding: 1px 6px; font-size: 11px; border: 1px solid #cfe3fb; border-radius: 4px;' +
+            '  background: #fff; color: #1677d2; cursor: pointer; white-space: nowrap; transition: 0.15s; }' +
+            '.tb-bar-btn:hover { background: #409eff; border-color: #409eff; color: #fff; }' +
+            '.tb-bar-btn:disabled { opacity: 0.45; cursor: default; background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0; }' +
             '.tb-header-right { display: flex; align-items: center; gap: 6px; }' +
             '.tb-coder-select {' +
             '  font-size: 11px; font-weight: 600; color: #4b5563; background: #eef1f5;' +
@@ -415,7 +423,14 @@
             '        </select>\n' +
             '      </span>\n' +
             '    </div>\n' +
-            '    <div id="thief-book-bookname-bar" class="tb-bookname-bar" style="display:none"></div>\n' +
+            '    <div id="thief-book-bookname-bar" class="tb-bookname-bar" style="display:none">' +
+            '      <span id="thief-book-barBook" class="tb-bar-book"></span>' +
+            '      <span id="thief-book-barMeta" class="tb-bar-meta"></span>' +
+            '      <span class="tb-bar-actions">' +
+            '        <span id="thief-book-barPrevChap" class="tb-bar-btn" title="上一章">◀ 上一章</span>' +
+            '        <span id="thief-book-barNextChap" class="tb-bar-btn" title="下一章">下一章 ▶</span>' +
+            '      </span>' +
+            '    </div>\n' +
             '    <div class="tb-main-body">\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">打开小说</span>\n' +
@@ -426,9 +441,7 @@
             '    </div>\n' +
             '    <div class="tb-section-title">阅读</div>\n' +
             '    <div id="thief-book-chapbar" class="tb-chapbar">\n' +
-            '      <span id="thief-book-prevChap" class="tb-chap-btn" title="上一章">◀ 上一章</span>\n' +
             '      <span id="thief-book-curChap" class="tb-chap-name">--</span>\n' +
-            '      <span id="thief-book-nextChap" class="tb-chap-btn" title="下一章">下一章 ▶</span>\n' +
             '    </div>\n' +
             '    <div class="tb-row">\n' +
             '      <span class="tb-label">阅读进度</span>\n' +
@@ -683,9 +696,26 @@
         }
         function updateBookTitleBar(name) {
             let bar = $('thief-book-bookname-bar');
-            if (!bar) return;
-            if (name) { bar.textContent = '当前阅读：' + prettyBookTitle(name); bar.style.display = 'block'; }
-            else { bar.textContent = ''; bar.style.display = 'none'; }
+            let bookEl = $('thief-book-barBook');
+            if (!bar || !bookEl) return;
+            if (name) { bookEl.textContent = '当前阅读：' + prettyBookTitle(name); bar.style.display = 'flex'; }
+            else { bookEl.textContent = ''; bar.style.display = 'none'; }
+            updateTopBarMeta();
+        }
+        // 顶部栏：第xx章 + 总体阅读进度 + 上下章按钮禁用态（随翻页/章节变化刷新）
+        function updateTopBarMeta() {
+            let meta = $('thief-book-barMeta');
+            let prevBtn = $('thief-book-barPrevChap');
+            let nextBtn = $('thief-book-barNextChap');
+            if (!meta) return;
+            if (!bookmode) { meta.textContent = ''; return; }
+            let pct = lines.length > 1 ? (pointer / (lines.length - 1) * 100).toFixed(1) + '%' : '0.0%';
+            let items = parseToc();
+            let idx = currentChapterIndex();
+            let chapText = (idx >= 0 && items[idx]) ? ('第 ' + (idx + 1) + ' 章') : '';
+            meta.textContent = (chapText ? chapText + ' · ' : '') + pct;
+            if (prevBtn) prevBtn.disabled = !(items.length && idx > 0);
+            if (nextBtn) nextBtn.disabled = !(items.length && idx >= 0 && idx < items.length - 1);
         }
         updateBookTitleBar(currentBookName);
 
@@ -2200,6 +2230,7 @@
             let totalChap = parseToc().length;
             $('thief-book-progressText').innerText = (bookmode ? (pct + (totalChap ? ' · 共 ' + totalChap + ' 章' : '')) : '--');
             updateChapterBar();
+            updateTopBarMeta();
 
             function createLine(i, showProg) {
                 let newLine = document.createElement('div');
@@ -2300,8 +2331,8 @@
             if (idx < 0 || idx >= items.length) return;
             gotoLine(items[idx].pos);
         }
-        $('thief-book-prevChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(-1); });
-        $('thief-book-nextChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(1); });
+        $('thief-book-barPrevChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(-1); });
+        $('thief-book-barNextChap').addEventListener('click', function(e){ e.stopPropagation(); gotoChapter(1); });
         function syncJumpModeUI() {
             let seg = $('thief-book-jumpSeg');
             for (let i = 0; i < seg.children.length; i++) {
