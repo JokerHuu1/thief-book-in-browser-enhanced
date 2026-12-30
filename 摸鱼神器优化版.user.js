@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   3.6.0
+// @version                   3.7.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -60,9 +60,9 @@
         let floatOpacityVal = parseFloat(GM_getValue("thief-book-float-opacity", 0.55)); // 悬浮窗透明度
         let customColor = GM_getValue("thief-book-custom-color", "#2b2b2b");
         let fontSizeVal = parseInt(GM_getValue("thief-book-font-size-val", 12));
-        // 每行字数自动适应：固定行宽 px ÷ 字号 px（中文约等宽），扣除进度前缀与内边距预留
+        // 每行字数自动适应：固定行宽 px ÷ 字号 px（中文约等宽），仅扣除首行进度前缀与内边距，尽量填满行宽
         function recalcLineLength() {
-            let prefixReserve = Math.ceil(fontSizeVal * 5.5); // 「100.0% | 」约 5.5 个全角字宽
+            let prefixReserve = Math.ceil(fontSizeVal * 4.5); // 「100.0% | 」约 4.5 个全角字宽，尽量填满行宽
             let usable = Math.max(lineWidthPx - prefixReserve - 10, fontSizeVal * 5);
             lineLength = Math.max(5, Math.floor(usable / fontSizeVal));
         }
@@ -118,8 +118,8 @@
             '  padding-left: 5px; padding-right: 5px;' +
             '  border-radius: 3px;' +
             '  white-space: pre;' +
-            '  width: fit-content;' +
-            '  max-width: min(var(--thief-book-line-width-px), calc(100vw - 14px));' +
+            '  width: var(--thief-book-line-width-px);' +
+            '  max-width: calc(100vw - 14px);' +
             '  box-sizing: border-box;' +
             '  overflow: hidden;' +
             '  text-overflow: clip;' +
@@ -2209,9 +2209,7 @@
                 if(typeof line === 'undefined') line = "";
                 // 清除行内/行尾换行符，避免 white-space:pre 下被 height:20px 裁掉后半段
                 line = line.replace(/[\r\n]+/g, '');
-                // 不再用全角空格补齐到行宽：背景条贴合实际文字，避免右侧大片空白
-                // 文末空行不渲染，避免 fit-content 下出现小色块
-                if (!line && !showProg) return null;
+                // 行宽固定为设定值，各行背景齐平构成完整矩形；字数由行宽自动适应填满
 
                 let currentPer = 0;
                 if(lines.length > 1) {
