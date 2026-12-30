@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.0.0
+// @version                   4.1.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -61,7 +61,7 @@
         let customColor = GM_getValue("thief-book-custom-color", "#2b2b2b");
         let fontSizeVal = parseInt(GM_getValue("thief-book-font-size-val", 12));
         let customFont = GM_getValue("thief-book-font-family", 'Arial, "Microsoft YaHei", sans-serif');
-        const LINE_PAD_LR = 10; // 阅读行左右内边距（px），上下各 3px
+        const LINE_PAD_LR = 10; // 阅读行容器左右内边距（px），上下各 6px（文本与外框的距离）
         // ---- Canvas 像素测量：按真实渲染宽度切行，杜绝末尾截断与右侧留白 ----
         let measureCtx = null, measureFontKey = '', charWCache = {};
         function ensureMeasureReady() {
@@ -91,11 +91,11 @@
             for (let i = 0; i < s.length; i++) w += charPixelWidth(s[i]);
             return w;
         }
-        // 进度前缀独立左列宽度（以最长进度文本为准，保证各行正文起点一致）
+        // 进度前缀最大宽度（以最长进度文本为准，第一行拼接前缀时为其预留，避免截断）
         function prefixColumnPx() {
             return Math.ceil(textPixelWidth('100.0% | '));
         }
-        // 每行正文区可用像素宽度 = 行宽 - 左右内边距 - 进度列宽
+        // 切行可用像素宽度 = 行宽 - 容器左右内边距 - 进度前缀预留
         function contentAvailPx() {
             return Math.max(lineWidthPx - 2 * LINE_PAD_LR - prefixColumnPx(), fontSizeVal * 4);
         }
@@ -143,27 +143,23 @@
             '}' +
             '.thief-book-line-box {' +
             '  position: fixed; left: 2px; bottom: 0px; z-index: 99998; pointer-events: none;' +
+            '  width: var(--thief-book-line-width-px);' +
+            '  max-width: calc(100vw - 14px);' +
+            '  box-sizing: border-box;' +
+            '  padding: 6px 10px;' + // 多行文本整体与背景框上下左右的内边距
+            '  background-color: var(--thief-book-bg-color);' +
+            '  border-radius: 3px;' +
             '}' +
             '.thief-book-line {' +
             '  font-size: var(--thief-book-font-size);' +
             '  color: var(--thief-book-font-color);' +
             '  font-family: var(--thief-book-font-family);' +
             '  text-align: left;' +
-            '  background-color: var(--thief-book-bg-color);' +
-            '  height: 26px; line-height: 20px;' +
-            '  padding: 3px 10px;' +
-            '  border-radius: 3px;' +
+            '  height: 20px; line-height: 20px;' + // 行距不变，行间紧贴
             '  white-space: pre;' +
-            '  width: var(--thief-book-line-width-px);' +
-            '  max-width: calc(100vw - 14px);' +
-            '  box-sizing: border-box;' +
             '  overflow: hidden;' +
             '  transition: opacity 0.2s;' +
             '}' +
-            '.tb-line-prefix { display: inline-block; width: var(--thief-book-prefix-w, 0px);' +
-            '  overflow: hidden; vertical-align: top; }' +
-            '.tb-line-text { display: inline-block; white-space: pre; vertical-align: top;' +
-            '  max-width: calc(100% - var(--thief-book-prefix-w, 0px)); overflow: hidden; }' +
             '.thief-book-mouse-area {' +
             '  position: fixed; left: 0; bottom: 0; z-index: 99999; height: 40px; width: 380px;' +
             '}' +
@@ -908,10 +904,9 @@
             }
         });
 
-        // 阅读行固定像素宽度（与每行字数、字号解耦），并同步进度列宽
+        // 阅读行（容器）固定像素宽度
         function applyLineWidth() {
             document.documentElement.style.setProperty("--thief-book-line-width-px", lineWidthPx + "px");
-            document.documentElement.style.setProperty("--thief-book-prefix-w", prefixColumnPx() + "px");
         }
         applyLineWidth();
         // 滑块已填充进度（--pct），随拖动与初始化同步
@@ -2264,20 +2259,9 @@
             if(pointer >= lines.length) pointer = lines.length - 1;
             if(pointer < 0) pointer = 0;
 
-            // 显示 1~3 行，最多三行阅读；先收集实际渲染的行，再按实际数量统一设圆角
-            let rendered = [];
+            // 显示 1~3 行，最多三行阅读（背景与圆角统一在容器上，行间紧贴无缺口）
             for (let k = 0; k < maxLines; k++) {
-                let el = createLine(pointer + k, k === 0);
-                if (el) rendered.push(el);
-            }
-            // 多行时背景合成连续块：仅首行上圆角、末行下圆角，中间行直角，消除行间圆角缺口
-            if (rendered.length > 1) {
-                for (let r = 0; r < rendered.length; r++) {
-                    let radius = '0';
-                    if (r === 0) radius = '3px 3px 0 0';
-                    else if (r === rendered.length - 1) radius = '0 0 3px 3px';
-                    rendered[r].style.borderRadius = radius;
-                }
+                createLine(pointer + k, k === 0);
             }
             let pct = (lines.length > 1) ? (pointer / (lines.length - 1) * 100).toFixed(1) + '%' : '--';
             let totalChap = parseToc().length;
@@ -2300,20 +2284,12 @@
                     currentPer = (pointer / (lines.length - 1)) * 100;
                 }
 
-                // 进度前缀占固定宽度独立左列，正文列各行等宽、精确填满到同一右边缘
                 let prefix = '';
                 if (showProg) {
                     let progText = (pointer === lines.length - 1) ? 'End' : (currentPer.toFixed(1) + '%');
                     prefix = progText + ' | ';
                 }
-                let pEl = document.createElement('span');
-                pEl.className = 'tb-line-prefix';
-                pEl.innerText = prefix;
-                let tEl = document.createElement('span');
-                tEl.className = 'tb-line-text';
-                tEl.innerText = line;
-                newLine.appendChild(pEl);
-                newLine.appendChild(tEl);
+                newLine.innerText = prefix + line;
                 $('thief-book-lineBox').append(newLine);
                 return newLine;
             }
