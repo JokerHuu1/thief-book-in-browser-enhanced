@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.8.0
+// @version                   4.9.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -1627,13 +1627,22 @@
                 built.forEach(function(b){ if (b.isVol) b.el.classList.remove('collapsed'); });
                 applyFilter();
                 let target = curEl || firstMatchEl;
-                if (target && target.scrollIntoView) {
-                    try { target.scrollIntoView({ block: 'center' }); } catch(e) {}
+                let sub = $('thief-book-subpanel');
+                if (target && sub) {
+                    // 用子面板自身 scrollTop 定位，避免 scrollIntoView 带动宿主页面滚动
+                    try {
+                        let y = 0, el = target;
+                        while (el && el !== sub) { y += el.offsetTop || 0; el = el.offsetParent; }
+                        sub.scrollTop = Math.max(0, y - Math.max(0, (sub.clientHeight - target.offsetHeight) / 2));
+                    } catch(e) {
+                        if (target.scrollIntoView) try { target.scrollIntoView({ block: 'center' }); } catch(_) {}
+                    }
                 }
             }
             locateBtn.addEventListener('click', locateCurrent);
-            // 自动定位到当前章节
-            locateCurrent();
+            // 自动定位到当前章节：renderToc 早于 tb-sub-open(面板 display:none)，
+            // 需延后一拍等面板显示后再滚动，否则 scrollTop 对隐藏元素无效
+            setTimeout(locateCurrent, 0);
         }
         // ---------- 使用说明（二级页面） ----------
         function renderHelp(panel) {
@@ -2362,11 +2371,30 @@
             } else { clearTimer(); }
             printLine(); saveProgress();
         }
+        // 回退一页起点：从 from 往前按显示规则重建分页，返回「from 所在页」的上一页起点。
+        // 目录/书签跳转后 displayStack 被清空，用它在当前章节前逐页回退，而不是跳回全文开头。
+        function prevDisplayOffset(from) {
+            if (from <= 0) return 0;
+            let avail = contentAvailPx();
+            // 保守估算 maxLines+2 页最多容纳的字符数，确保 probe 落在 from 之前足够远
+            let est = Math.ceil((maxLines + 2) * avail / Math.max(1, fontSizeVal * 0.4)) + 100;
+            let probe = Math.max(0, from - est);
+            let prev = probe, pos = probe, guard = 0;
+            let firstAvail = Math.max(avail - textPixelWidth('100.0% | '), fontSizeVal * 4);
+            while (pos < from && guard++ < 20000) {
+                let next = cutDisplayLines(pos, maxLines, firstAvail);
+                if (next.end <= pos) break;
+                if (next.end >= from) return prev; // pos 所在页覆盖 from，prev 即上一页起点
+                prev = pos;
+                pos = next.end;
+            }
+            return prev;
+        }
         function preLine() {
             if (displayStack.length > 0) {
                 displayOffset = displayStack.pop();
             } else {
-                displayOffset = 0;
+                displayOffset = prevDisplayOffset(displayOffset);
             }
             printLine(); saveProgress();
         }
