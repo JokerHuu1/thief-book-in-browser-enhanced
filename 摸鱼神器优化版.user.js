@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   4.5.0
+// @version                   4.6.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -2263,15 +2263,36 @@
             printLine();
         }
 
+        // 章节标题 / 句末标点：用于区分「正常换行」与「段内硬换行」
+        const CUT_HEAD = /^\s*(第[零〇一二三四五六七八九十百千万两0-9]+[章节回卷集部篇]|序章|楔子|前言|引子|自序|序言|后记|尾声|终章|番外|附录|外传|Chapter|CHAPTER|Part|PART)/;
+        const CUT_END_PUNCT = /[。！？!?…"'”’』」）】]$/;
         // 从 text 的 from 偏移起按真实像素宽度 avail 切出一行：
-        // 忽略硬换行 \n 与缩进空白（把被折断的段落续接起来，填满整行），彻底消除右侧留白
+        // - 段内硬换行（上一行未以句末标点结尾、非标题、非空行分段）→ 续接填满，消除右侧留白
+        // - 正常换行（章节标题、句末标点结尾、空行分段）→ 保留换行
         // 返回 { str: 可见文本, end: 消费到的偏移 }
         function cutOneLine(text, from, avail) {
             ensureMeasureReady();
             let n = text.length, w = 0, j = from, buf = '';
+            // 跳过行首缩进空白
+            while (j < n && (text[j] === '\n' || text[j] === ' ' || text[j] === '\u3000' || text[j] === '\t')) j++;
             while (j < n) {
                 let ch = text[j];
-                if (ch === '\n' || ch === ' ' || ch === '\u3000' || ch === '\t') { j++; continue; }
+                if (ch === '\n') {
+                    // 预看下一行起点（跳过缩进）
+                    let p = j + 1;
+                    while (p < n && (text[p] === ' ' || text[p] === '\u3000' || text[p] === '\t')) p++;
+                    let nextIsHead = (p < n) && CUT_HEAD.test(text.slice(p, p + 40));
+                    let isBlankLine = (p < n && text[p] === '\n');
+                    let endsSentence = CUT_END_PUNCT.test(buf);
+                    // 正常换行：当前行是标题 / 以句末标点结尾 / 下一行是标题 / 空行分段 / 到文末
+                    if (CUT_HEAD.test(buf) || endsSentence || nextIsHead || isBlankLine || p >= n) {
+                        j = p;
+                        break;
+                    }
+                    // 段内硬换行：跳过换行与行首缩进，续接填满
+                    j = p;
+                    continue;
+                }
                 let cw = charPixelWidth(ch);
                 if (w + cw > avail && buf.length > 0) break;
                 buf += ch; w += cw; j++;
