@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                      摸鱼阅读器
 // @namespace                 No Space
-// @version                   5.1.0
+// @version                   5.2.0
 // @description               浏览器隐蔽阅读神器，支持TXT与EPUB(纯文本)。F1唤醒/隐藏，具备编码自动识别、自动翻页(可调速)、语音朗读、章节目录、书签、书架(≤30MB全文缓存+MD5)、自动去首行缩进、文字底色、隐形模式等功能。
 // @author                    JokerHuu
 // @license                   MIT
@@ -1270,7 +1270,6 @@
             persistShelf();
         }
         function removeFromShelf(name) {
-            let bm = parseBookMeta(name, null, { title: shelf[name] && shelf[name].title, author: shelf[name] && shelf[name].author });
             delete shelf[name];
             // 清空这本书的全部缓存：全文、原始字节(gzip+旧键)、封面、书签
             try { GM_deleteValue(contentKey(name)); } catch(e) {}
@@ -1300,12 +1299,11 @@
                 try { GM_deleteValue("thief-book-bookname"); } catch(e) {}
                 try { GM_deleteValue("thief-book-progress"); } catch(e) {}
                 updateBookTitleBar('');
-                printLine();
+                parseText(false); // 重建默认提示行：End | 点击阅读行区域打开设置，选择小说开始阅读
             }
             persistShelf();
             updateShelfCount();
             if (currentSubpage === 'shelf') renderShelf($('thief-book-subbody'));
-            showToast('已从书架移除并清空缓存：《' + bm.title + '》');
         }
         function applyShelfEntry(name, entry) {
             currentBookName = name;
